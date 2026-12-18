@@ -31,6 +31,25 @@ def test_zaznaczenie_zalezy_od_widoku_i_kolejnosci_klas():
     assert klucz != klucz_tabeli_klas("dopasowanie_2026", klasy)
 
 
+def test_klucz_tabeli_rozroznia_wiersze_archiwum_bez_nadawania_id():
+    klasy = pd.DataFrame(
+        {
+            "IdPorownania": [None, None, "v123"],
+            "source_school_id": ["vulcan:15"] * 3,
+            "OddzialNazwa": ["1A", "1A", "1B"],
+            "UrlGrupy": ["url-a", "url-a", "url-b"],
+        },
+        index=[80, 81, 82],
+    )
+    klucz = klucz_tabeli_klas("lista_2025", klasy)
+    assert klucz == klucz_tabeli_klas("lista_2025", klasy.assign(FitScore=80))
+    assert klucz != klucz_tabeli_klas("lista_2025", klasy.iloc[[1, 0, 2]])
+    assert klucz != klucz_tabeli_klas(
+        "lista_2025", klasy.assign(OddzialNazwa=["1D", "1D", "1B"])
+    )
+    assert klasy["IdPorownania"].isna().tolist() == [True, True, False]
+
+
 def test_tekst_oferty_z_poczatkowym_znakiem_rownosci_pozostaje_tekstem():
     plik = eksport_excel({"Klasy": pd.DataFrame({"Szkoła": ["=1+1"]})})
     pole = load_workbook(BytesIO(plik))["Klasy"]["A2"]

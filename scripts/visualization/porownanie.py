@@ -47,8 +47,22 @@ def identyfikatory_klas(klasy: pd.DataFrame, rok: int) -> pd.Series:
 
 def klucz_tabeli_klas(widok: str, klasy: pd.DataFrame) -> str:
     """Unieważnia zaznaczenie pozycyjne, gdy zmieni się skład lub kolejność klas."""
-    identyfikatory = klasy["IdPorownania"].fillna("").str.cat(sep="\n")
-    skrot = sha256(identyfikatory.encode("utf-8")).hexdigest()[:16]
+    identyfikatory = klasy["IdPorownania"].astype("string")
+    braki = identyfikatory.isna()
+    if braki.any():
+        # W archiwum nawet URL grupy bywa powtórzony. Indeks rozróżnia takie
+        # wiersze tylko w tabeli, bez nadawania im identyfikatorów do linków.
+        pola = [
+            "source_school_id",
+            "SzkolaIdentyfikator",
+            "OddzialNazwa",
+            "UrlGrupy",
+            "Dzielnica",
+        ]
+        dane = klasy.loc[braki].reindex(columns=pola)
+        wiersze = pd.util.hash_pandas_object(dane, index=True)
+        identyfikatory = identyfikatory.fillna("wiersz:" + wiersze.astype(str))
+    skrot = sha256(identyfikatory.str.cat(sep="\n").encode("utf-8")).hexdigest()[:16]
     return f"{widok}_{skrot}"
 
 

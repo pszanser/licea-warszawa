@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from pathlib import Path
+from shutil import copyfile
 from unittest.mock import patch
 
 import pandas as pd
@@ -64,6 +65,39 @@ def test_filtr_wos_nie_przenosi_zaznaczenia_na_inna_klase(monkeypatch):
     app.button(key="dodaj_lista_2026_54088").click().run()
     assert not app.exception
     assert app.multiselect(key="wybor_klas_2026").value == ["54088"]
+
+
+def test_archiwum_xxiii_lo_nie_przenosi_wyboru_z_1a_na_1d(monkeypatch, tmp_path):
+    """W starym pliku obie klasy mają po dwa wpisy bez identyfikatora porównania."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    monkeypatch.syspath_prepend(str(APLIKACJA.parents[1]))
+    from visualization import generate_map
+
+    plik = APLIKACJA.parents[2] / "results/LO_Warszawa_2025_Warszawa_SL.xlsx"
+    copyfile(plik, tmp_path / plik.name)
+    monkeypatch.setattr(generate_map, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(generate_map, "APP_DATA_FILE", tmp_path / "brak.xlsx")
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60).run()
+    app.multiselect(key="school_names").set_value(
+        ["XXIII LO im. Marii Skłodowskiej-Curie"]
+    )
+    app.multiselect(key="wanted_subjects").set_value(["historia"]).run()
+    assert not app.exception
+    assert app.dataframe[0].value["Klasa"].str[:2].tolist() == ["1A", "1A"]
+    app.session_state[app.dataframe[0].key] = {
+        "selection": {"rows": [0], "columns": [], "cells": []}
+    }
+    app.run()
+    assert any(" — 1A " in m.value for m in app.markdown)
+    assert any("kilka wpisów" in c.value for c in app.caption)
+    assert not any(str(b.key).startswith("dodaj_lista_") for b in app.button)
+
+    app.multiselect(key="wanted_subjects").set_value(["chemia"]).run()
+    assert not app.exception
+    assert app.dataframe[0].value["Klasa"].str[:2].tolist() == ["1D", "1D"]
+    assert app.session_state[app.dataframe[0].key]["selection"]["rows"] == []
+    assert not any(" — 1D " in m.value for m in app.markdown)
+    assert "klasa" not in app.query_params
 
 
 def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):

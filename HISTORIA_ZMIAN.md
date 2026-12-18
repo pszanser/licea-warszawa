@@ -7,8 +7,9 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 - **Porównaj** do pięciu klas z jednego rocznika. Zobacz obok siebie rozszerzenia,
   języki, miejsca, punktowane przedmioty i dojazd. Udostępnij link lub pobierz
   Excel bez adresu i punktów ucznia.
-- Po zmianie listy lub kolejności klas zaznaczenie w tabeli znika. Klasy dodane
-  do porównania pozostają widoczne nawet przy pustych wynikach wyszukiwania.
+- Po zmianie listy lub kolejności klas zaznaczenie w tabeli znika. Działa to
+  także przy powtarzających się wpisach w archiwalnym pliku z 2025 r.
+  Klasy dodane do porównania pozostają widoczne nawet przy pustych wynikach wyszukiwania.
 - Na karcie klasy 2026 znajdziesz minimum, medianę i maksimum punktów
   [zakwalifikowanych 20 lipca](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
   To etap przed potwierdzeniem woli przyjęcia.
