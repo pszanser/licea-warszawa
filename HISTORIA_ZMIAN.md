@@ -7,6 +7,15 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 - **Połącz ze swoim AI** na mapie i w porównywarce pokazuje, jak wyszukiwać
   klasy w ChatGPT lub Claude. Skopiuj adres i pytanie dla wybranego roku.
   Agentowi na komputerze możesz przekazać jeden link z instrukcją.
+- **Matematyka bez fizyki?** W ofercie 2026 uwzględniamy wybór rozszerzeń
+  w Witkacym i Czarnieckim. Przy rozbieżnościach w ofercie Dąbrowskiego,
+  Żmichowskiej i Limanowskiego pokazujemy, co sprawdzić w szkole.
+  Wykres par rozszerzeń uwzględnia możliwe zestawy przy Twoich filtrach.
+- Czat może otworzyć na mapie wszystkie pasujące klasy, zestawić profile
+  według dzielnicy i porównać przykładowy wynik z progami klas. Osobno
+  podajemy liczbę klas z inną punktacją i bez wyniku.
+- Na mapie możesz wybrać dzielnicę, a w archiwum 2025 osobno filtrować
+  minimum klasy i minimum szkoły. Przy pozycji w rankingu sprawdź jego rok.
 - **Porównaj** do pięciu klas z jednego rocznika. Zobacz obok siebie rozszerzenia,
   języki, miejsca, punktowane przedmioty i dojazd. Udostępnij link lub pobierz
   Excel bez adresu i punktów ucznia.

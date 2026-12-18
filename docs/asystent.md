@@ -35,7 +35,7 @@ https://licea-warszawa.streamlit.app/~/+/mcp
 
 Skopiuj także znaki `~/+/`. Wklej adres w ustawieniach połączenia. Nie musisz
 logować się do serwera szkół, mieć konta GitHub ani instalować aplikacji.
-Czat sam wybiera jedną z pięciu funkcji odczytujących publiczne dane.
+Czat sam wybiera jedną z sześciu funkcji odczytujących publiczne dane.
 Nie zna Twoich filtrów, zaznaczeń ani punktu na mapie. Wystarczą kryteria
 takie jak rok, rozszerzenie i dzielnica. Pomiń dane osobowe dziecka.
 
@@ -45,7 +45,7 @@ takie jak rok, rozszerzenie i dzielnica. Pomiń dane osobowe dziecka.
 2. Wpisz nazwę **Licea Warszawa**. W sekcji **Connection → Server URL** wklej adres
    z ramki powyżej. Wybierz **No authentication** (bez logowania).
 3. Przeczytaj ostrzeżenie. Jeśli ufasz serwerowi, potwierdź i wybierz
-   **Create as a plugin**. Sprawdź listę pięciu funkcji tylko do odczytu.
+   **Create as a plugin**. Sprawdź listę sześciu funkcji tylko do odczytu.
 4. Otwórz utworzoną wtyczkę i kliknij **+**, żeby ją zainstalować. W nowej rozmowie
    wpisz **@**, wybierz **Licea Warszawa** i wklej [pytanie próbne](#sprawdź-połączenie).
 
@@ -84,7 +84,7 @@ W nowej rozmowie z włączonym połączeniem zapytaj o dane, których nie wkleja
 > 170 pkt w skali 0–200? Podaj liczbę szkół, źródło, datę i link do porównania
 > trzech przykładów.
 
-Sprawdź, czy czat użył funkcji `wyszukaj_klasy` i `porownaj_klasy` oraz czy
+Sprawdź, czy czat skorzystał z połączenia **Licea Warszawa** i czy
 link otwiera trzy klasy z odpowiedniego roku. W próbie z 18 grudnia 2026 r.
 otrzymaliśmy **98 klas w 51 szkołach** dla oferty PZO i wyników zakwalifikowanych
 z [20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
@@ -96,6 +96,50 @@ liczymy minima klas na etapie kwalifikacji, przed potwierdzeniem woli przyjęcia
 Jeśli czat nie może nawiązać połączenia, otwórz
 [mapę](https://licea-warszawa.streamlit.app/), poczekaj na załadowanie danych
 i spróbuj ponownie. Sprawdź końcówkę adresu oraz włączenie połączenia w tej rozmowie.
+Jeśli masz już starsze połączenie z pięcioma funkcjami, odśwież jego listę
+narzędzi i otwórz nową rozmowę. Szósta funkcja to `dopasuj_klasy`.
+
+### Pytania dla rodzica
+
+**Czy fizyka jest obowiązkowa?**
+
+> Użyj Licea Warszawa. Znajdź w ofercie 2026 klasy z rozszerzoną matematyką
+> bez fizyki w TOP 50 warszawskich liceów. Podaj pozycję szkoły i rok
+> rankingu. Wskaż, gdzie muszę później wybrać przedmioty i co trzeba
+> potwierdzić w szkole. Podaj link do mapy z tymi filtrami.
+
+[Otwórz taką mapę](https://licea-warszawa.streamlit.app/?rok=2026&szukaj=1&rozszerzenia=matematyka&bez_rozszerzen=fizyka&ranking_do=50).
+W danych z grudnia 2026 r. pasuje **135 grup w 36 szkołach**. Jedna szkoła
+może mieć kilka wariantów językowych tej samej klasy. W sześciu grupach
+Witkacego wybór następuje w drugiej klasie. Przy klasie wstępnej 0A
+Sempołowskiej trzeba sprawdzić późniejszy profil. [Jak czytać rozszerzenia](profile-klas.md).
+
+**Jak daleko jest do lipcowego minimum?**
+
+> Dla tych samych filtrów porównaj przykładowe 165 pkt z wynikami z lipca
+> 2026 r. Ile grup miało minimum oddalone o najwyżej 5 pkt? Pokaż trzy
+> najbliższe, różnice względem minimum i mediany oraz link do porównania.
+> Ile klas pominąłeś i dlaczego?
+
+W zwykłej skali można porównać 118 grup. **46 grup w 23 szkołach** ma minimum
+od 160 do 170 pkt włącznie. Dla 17 ze 135 grup trzeba osobno sprawdzić zasady
+punktacji. [Zobacz trzy najbliższe przykłady](https://licea-warszawa.streamlit.app/?rok=2026&klasa=54468&klasa=54493&klasa=54400).
+
+W klasie F Dąbrowskiego 165 pkt przy minimum 164,95 pkt daje **+0,05 pkt**.
+Mediana wyniosła 168,55 pkt, więc różnica względem niej to **−3,55 pkt**.
+To porównanie z wynikami
+zakwalifikowanych, przed potwierdzeniem woli przyjęcia. Nie określa szans
+w kolejnym naborze. Samą liczbę dostają czat i serwer. Możesz podać
+zaokrąglony przykład. Link do porównania zawiera tylko rok i identyfikatory klas.
+
+**Gdzie mam największy wybór?**
+
+> Pogrupuj klasy z rozszerzonym WOS-em w ofercie 2026 według dzielnicy.
+> Podaj liczbę szkół, grup i miejsc. Dla każdej dzielnicy podaj medianę
+> minimów klas w skali 0–200 oraz liczbę grup, z których ją policzyłeś.
+
+Mediana minimów opisuje typowy próg klasy. Mediana dla jednej klasy
+opisuje środkowy wynik zakwalifikowanych do tej klasy.
 
 ### Agent na komputerze, np. Claude Code
 
@@ -157,11 +201,14 @@ danych ani drugiego serwera sieciowego na potrzeby aplikacji.
 
 | Funkcja | Wynik |
 |---|---|
-| `wyszukaj_klasy` | Klasy z wybranymi rozszerzeniami, językami, szkołą lub zakresem punktów. Od 1 do 20 na stronę. |
+| `wyszukaj_klasy` | Klasy, rankingi, reguły wyboru i link do wszystkich wyników. Do 20 klas na stronę, w formacie `compact` do 200. |
 | `znajdz_szkoly` | Szkoły z liczbą pasujących klas, adresem szkoły i rokiem rankingu Perspektyw. |
 | `porownaj_klasy` | Szczegóły 1–5 klas z jednego rocznika, w podanej kolejności, z linkiem. |
 | `sprawdz_progi` | Wynik klasy i osobno starsze odniesienia. W 2026 r. także mediana i maksimum, gdy dostępne. |
-| `analizuj_rekrutacje` | Liczebność próby, braki, odrębne zasady i mediana minimów klas w skali 0–200. |
+| `analizuj_rekrutacje` | Liczby klas, szkół i miejsc, braki, kwartyle oraz zakres minimów w skali 0–200. Można pytać od razu o grupy. |
+| `dopasuj_klasy` | Odległość od minimum oraz mediany dla przykładowej liczby punktów. Podsumowanie grup poniżej, w granicach i powyżej marginesu. |
+
+[Przykłady wywołań, formaty i znaczenie pól](mcp.md)
 
 W obu rocznikach filtr punktowy dotyczy **minimum klasy w roku oferty**.
 W 2025 r. mapa ma również osobny filtr minimum szkoły. W MCP do zwykłej skali
@@ -186,7 +233,7 @@ python -m streamlit run scripts/visualization/streamlit_mapa_licea.py --server.a
 
 Mapa jest dostępna pod `http://127.0.0.1:8501/`. W lokalnym kliencie MCP wybierz
 transport Streamable HTTP, adres `http://127.0.0.1:8501/mcp` i brak uwierzytelniania.
-Sprawdź, czy widzisz pięć funkcji. Otwarcie samego adresu MCP w przeglądarce
+Sprawdź, czy widzisz sześć funkcji. Otwarcie samego adresu MCP w przeglądarce
 nie sprawdza działania protokołu.
 
 Poniższy przykład jest jednorazową próbą w Pythonie, bez konta AI i bez zewnętrznych
@@ -220,8 +267,10 @@ asyncio.run(sprawdz())
 ```
 
 Na Streamlit Community Cloud przed trasą `/mcp` dochodzi prefiks `/~/+`.
-W próbie z 18 grudnia 2026 r. klient bez logowania ani ciasteczek przeglądarki
-odczytał pięć narzędzi, wyszukał klasy i otrzymał linki do porównań obu roczników.
+W próbie z 18 grudnia 2026 r. na poprzedniej wersji serwera klient bez logowania
+ani ciasteczek przeglądarki odczytał pięć narzędzi, wyszukał klasy i otrzymał linki
+do porównań obu roczników. Wersję z sześcioma funkcjami sprawdzono lokalnie
+przez Streamable HTTP. Po publikacji powtórz próbę na publicznym adresie.
 Sam publiczny adres kończący się na `.app/mcp` przekierował do logowania.
 Sprawdzono także status `Connected` w tymczasowym profilu Claude Code.
 To próba działającego serwera. Dostęp po uśpieniu aplikacji i połączenia
