@@ -15,6 +15,22 @@ from scripts.analysis.score import (
 )
 
 
+def test_ocena_progu_rozroznia_minimum_szkoly_i_dodatkowa_punktacje():
+    klasy = pd.DataFrame(
+        {
+            "Prog_min_klasa": [None, 213.5, None, 160.05],
+            "Prog_min_szkola": [120.0, 130.0, None, 120.0],
+        }
+    )
+    wynik = score_personalized_classes(klasy, points=160, weights={"admission": 1})
+    assert wynik.at[0, "MinProg"] == 120
+    assert wynik.at[0, "RyzykoProgu"] == "tylko minimum szkoły"
+    assert "margines" not in wynik.at[0, "Dlaczego"]
+    assert wynik.at[1, "RyzykoProgu"] == "dodatkowa punktacja"
+    assert wynik.at[2, "RyzykoProgu"] == "brak danych"
+    assert "0.05 pkt" in wynik.at[3, "Dlaczego"]
+
+
 @pytest.fixture
 def sample_school_data():
     """

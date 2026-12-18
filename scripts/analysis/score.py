@@ -3,11 +3,13 @@ from typing import TypeAlias
 import numpy as np
 import pandas as pd
 
+from scripts.data_processing.wyniki_2026 import ZWYKLA_SKALA
+
 NumericLike: TypeAlias = float | int | pd.Series
 
 # wstępna przymiarka liczenia wskaźnika oraz wag
 # wQ - jakość szkoły wynikająca z rankingu
-# wA - prawdopodobieństwo przyjęcia na podstawie punktów
+# wA - zapas punktów względem progu
 # wC - czas dojazdu do szkoły
 # wP - dopasowanie profilu do przedmiotów rozszerzonych
 # wQ + wA + wC + wP = 1
@@ -134,7 +136,9 @@ def shortlist_schools_by_distance(
 
 
 def _compute_min_prog(df: pd.DataFrame) -> pd.Series:
-    """Zwraca serię z właściwym progiem przyjęcia dla każdej klasy."""
+    """Stosuje próg klasy, a przy jego braku pomocnicze minimum szkoły."""
+    if "Minimum2026" in df:
+        return df["Minimum2026"].where(df["Punktacja2026"].eq(ZWYKLA_SKALA))
     return df["Prog_min_klasa"].fillna(df["Prog_min_szkola"])
 
 
@@ -237,14 +241,22 @@ def build_fit_explanation(row: pd.Series) -> str:
             ryzyka.append(f"daleko ({distance_text})")
 
     margin = row.get("AdmitMargin")
-    label = risk_label(margin)
-    if pd.notna(margin):
+    prog_klasy = row.get("Minimum2026", row.get("Prog_min_klasa"))
+    if (
+        pd.notna(margin)
+        and pd.isna(prog_klasy)
+        and pd.notna(row.get("Prog_min_szkola"))
+    ):
+        ryzyka.append("znamy tylko minimum szkoły")
+    elif pd.notna(prog_klasy) and prog_klasy > 200:
+        ryzyka.append("sprawdź dodatkową punktację")
+    elif pd.notna(margin):
         margin_value = float(margin)
         if margin_value >= 0:
-            plusy.append(f"margines +{margin_value:.0f} pkt")
+            plusy.append(f"margines +{margin_value:.2f} pkt")
         else:
-            ryzyka.append(f"próg o {abs(margin_value):.0f} pkt powyżej wyniku")
-    elif label == "brak danych" and "brak progu" not in missing_components_text:
+            ryzyka.append(f"próg o {abs(margin_value):.2f} pkt powyżej wyniku")
+    elif "brak progu" not in missing_components_text:
         ryzyka.append("brak progu")
 
     if missing_components_text:
@@ -331,11 +343,24 @@ def score_personalized_classes(
     df["FitScore"] = (
         weighted_sum / active_weight_sum * 100 if active_weight_sum > 0 else np.nan
     )
-    df["RyzykoProgu"] = df["AdmitMargin"].apply(risk_label)
+    if "Minimum2026" in df:
+        # Nie nagradzamy niskiego minimum szkoły ani nie karzemy za inną skalę.
+        df["ZrodloOceny"] = "Klasa · 20.07.2026"
+        df.loc[df["MinProg"].isna(), "ZrodloOceny"] = df["Punktacja2026"]
+        if active_weights.get("admission", 0) > 0:
+            df.loc[df["MinProg"].isna(), "FitScore"] = np.nan
+    else:
+        df["ZrodloOceny"] = df.get("ProgUsedLevel")
+        df["RyzykoProgu"] = df["AdmitMargin"].apply(risk_label)
+        tylko_szkola = df["Prog_min_klasa"].isna() & df["Prog_min_szkola"].notna()
+        df.loc[tylko_szkola, "RyzykoProgu"] = "tylko minimum szkoły"
+        df.loc[df["Prog_min_klasa"].gt(200), "RyzykoProgu"] = "dodatkowa punktacja"
     df["BrakiDanych"] = df.apply(
         _missing_components_text, axis=1, active_weights=active_weights
     )
     df["Dlaczego"] = df.apply(build_fit_explanation, axis=1)
+    if "Minimum2026" in df:
+        df.loc[df["MinProg"].isna(), "Dlaczego"] = df["Punktacja2026"]
     return df.sort_values("FitScore", ascending=False, na_position="last")
 
 

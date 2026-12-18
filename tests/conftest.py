@@ -5,12 +5,27 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import matplotlib
+import pandas as pd
 
 matplotlib.use("Agg")
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+
+
+@pytest.fixture(scope="session")
+def oferta_z_wynikami():
+    """Publiczne dane aplikacji. Testy modyfikują tylko własne kopie."""
+    from scripts.data_processing.wyniki_2026 import dolacz_wyniki, wczytaj_wyniki
+    from scripts.visualization.generate_map import load_classes_data
+    from scripts.visualization.porownanie import identyfikatory_klas
+
+    plik = ROOT_DIR / "results/app/licea_warszawa.xlsx"
+    klasy = load_classes_data(plik, 2026)
+    klasy["IdPorownania"] = identyfikatory_klas(klasy, 2026)
+    oferta, miasto = dolacz_wyniki(klasy, wczytaj_wyniki())
+    return oferta, miasto, pd.read_excel(plik, "class_details")
 
 
 @pytest.fixture

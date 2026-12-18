@@ -1,0 +1,191 @@
+"""Przejście przez interfejs na wersjonowanym skoroszycie, bez Google Maps."""
+
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+APLIKACJA = (
+    Path(__file__).resolve().parents[1]
+    / "scripts/visualization/streamlit_mapa_licea.py"
+)
+
+
+def _sprawdz_wynik(app: AppTest, oczekiwane: list[str]) -> None:
+    """Kontroluje liczebności mapy i osobno podane rodzaje progów."""
+    assert not app.exception
+    assert not app.error
+    assert [miara.value for miara in app.metric[:4]] == oczekiwane
+
+
+def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60).run()
+    pelny_wynik = ["161", "1018", "963", "55"]
+    _sprawdz_wynik(app, pelny_wynik)
+    assert app.selectbox(key="selected_year").value == 2026
+
+    rozszerzenia = app.multiselect(key="wanted_subjects")
+    assert {"historia sztuki", "wos", "filozofia"} <= set(rozszerzenia.options)
+    rozszerzenia.set_value(["wos"]).run()
+    assert len(app.dataframe[0].value) == 129
+    app.multiselect(key="wanted_subjects").set_value(["historia sztuki"]).run()
+    assert len(app.dataframe[0].value) == 23
+    app.multiselect(key="avoided_subjects").set_value(["historia"]).run()
+    assert len(app.dataframe[0].value) == 9
+    app.button(key="reset_filters").click().run()
+    app.multiselect(key="wanted_subjects").set_value(["matematyka", "fizyka"])
+    app.multiselect(key="second_languages").set_value(["hiszpański"]).run()
+    _sprawdz_wynik(app, ["35", "53", "53", "0"])
+    klasy, szkoly = (tabela.value for tabela in app.dataframe)
+    assert len(klasy) == szkoly["Liczba pasujących klas"].sum() == 53
+    assert len(szkoly) == 35
+    assert klasy["Próg odniesienia"].notna().sum() == 23
+    assert klasy["Min. 2026"].notna().sum() == 53
+
+    app.multiselect(key="avoided_subjects").set_value(["matematyka"]).run()
+    _sprawdz_wynik(app, ["0", "0", "0", "0"])
+    assert not app.dataframe
+    app.button(key="reset_filters").click().run()
+    _sprawdz_wynik(app, pelny_wynik)
+
+    # Po wybraniu szkoły Folium zachowuje jej współrzędne także przy kliknięciu tła.
+    app.session_state["schools_map"] = {
+        "last_object_clicked": {"lat": 52.265252, "lng": 21.166975},
+        "last_clicked": {"lat": 52.2297, "lng": 21.0122},
+    }
+    app.run()
+    assert app.session_state["fit_start_point"]["lat"] == 52.2297
+    app.number_input(key="fit_points").set_value(160.05).run()
+    assert not app.exception
+    wyniki = next(t.value for t in app.dataframe if "Margines pkt" in t.value.columns)
+    assert (wyniki["Próg"] + wyniki["Margines pkt"]).dropna().round(2).eq(160.05).all()
+    assert wyniki["Źródło progu"].eq("Klasa · 20.07.2026").all()
+    assert "Ryzyko progu" not in wyniki
+    inne = next(
+        t.value
+        for t in app.dataframe
+        if "Odległość km" in t.value and "Zasady" in t.value
+    )
+    assert not inne.empty and not inne["Zasady"].eq("Skala 0–200").any()
+    app.slider(key="fit_weight_admission").set_value(0).run()
+    assert not app.exception
+    assert not any(
+        "Odległość km" in t.value and "Zasady" in t.value for t in app.dataframe
+    )
+
+    app.button(key="reset_filters").click().run()
+    assert "fit_start_point" not in app.session_state
+    app.selectbox(key="selected_year").set_value(2025).run()
+    _sprawdz_wynik(app, ["228", "1088", "818", "47"])
+    assert len(app.dataframe[0].value) == 1088
+    assert "Min. 2026" not in app.dataframe[0].value
+    app.multiselect(key="wanted_subjects").set_value(["wos"]).run()
+    assert len(app.dataframe[0].value) == 127
+
+
+def test_link_porownania_filtry_roczniki_i_reset(monkeypatch):
+    """Ładuje udostępniony wybór i nie wysyła dalej prywatnych parametrów."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update(
+        {
+            "rok": "2026",
+            "klasa": ["53591", "54175", "53591", "nieznana", "53614"],
+            "adres": "nie-udostepniaj",
+            "punkty": "167",
+        }
+    )
+    app.run()
+    assert not app.exception
+    assert app.warning
+    assert app.session_state["active_view"] == "⚖️ Porównaj"
+    assert app.multiselect(key="wybor_klas_2026").value == ["53591", "54175", "53614"]
+    assert app.code[0].value == "?rok=2026&klasa=53591&klasa=54175&klasa=53614"
+    assert set(app.query_params) == {"rok", "klasa"}
+    html = app.get("html")[0].proto.body
+    for napis in (
+        "Lelewela",
+        "172,30",
+        "174,40",
+        "178,60",
+        "Laureat",
+        "Dwa przedmioty",
+        "Jeden język obcy",
+    ):
+        assert napis in html
+    app.multiselect(key="wybor_klas_2026").set_value(["54175", "53591"]).run()
+    app.multiselect(key="wanted_subjects").set_value(["matematyka"]).run()
+    app.multiselect(key="avoided_subjects").set_value(["matematyka"]).run()
+    assert not app.exception
+    assert app.multiselect(key="wybor_klas_2026").value == ["54175", "53591"]
+    app.button(key="reset_filters").click().run()
+    assert app.query_params["klasa"] == ["54175", "53591"]
+    app.selectbox(key="selected_year").set_value(2025).run()
+    assert not app.exception
+    assert app.multiselect(key="wybor_klas_2025").value == []
+    assert "klasa" not in app.query_params
+    app.selectbox(key="selected_year").set_value(2026).run()
+    assert app.multiselect(key="wybor_klas_2026").value == ["54175", "53591"]
+    app.button(key="wyczysc_porownanie").click().run()
+    assert not app.exception
+    assert not app.query_params
+    assert not app.multiselect(key="wybor_klas_2026").value
+
+
+def test_bezposredni_link_archiwalny_otwiera_wlasciwy_rocznik(monkeypatch):
+    """Udostępniony wybór z 2025 otwiera się bez domyślnych wyników z 2026."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update({"rok": "2025", "klasa": ["va213b4daad41799c"]})
+    app.run()
+    assert not app.exception and not app.error
+    assert app.selectbox(key="selected_year").value == 2025
+    assert app.session_state["active_view"] == "⚖️ Porównaj"
+    assert app.multiselect(key="wybor_klas_2025").value == ["va213b4daad41799c"]
+    html = app.get("html")[0].proto.body
+    assert "Lelewela" in html and "155,00" in html and "Min. 2026" not in html
+    assert not app.warning
+
+
+def test_raport_zachowuje_zakres_po_odswiezeniu_mapy(monkeypatch):
+    """Zdarzenie z mapy tuż po starcie nie powinno zamknąć okna wyników."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60).run()
+    app.button(key="wyniki_miasta").click().run()
+    assert any("966 z 966" in opis.value for opis in app.caption)
+    app.radio(key="zakres_wynikow").set_value("Bez pary w PZO").run()
+    app.run()
+    assert not app.exception and not app.error
+    assert len(app.get("dialog")) == 1
+    assert any("3 z 966" in opis.value for opis in app.caption)
+    raport = next(t.value for t in app.dataframe if "Grupa w raporcie" in t.value)
+    assert raport["Poz. miasta"].tolist() == [928, 953, 981]
+
+
+def test_minima_lipcowe_widok_bez_wyniku_i_karta_z_mapy(monkeypatch):
+    """Weryfikuje prawdziwy identyfikator 1AH i przejście z karty do porównania."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60).run()
+    app.selectbox(key="punktacja_lipiec").set_value("Bez wyniku").run()
+    assert not app.exception
+    assert [m.value for m in app.metric[1:4]] == ["55", "0", "55"]
+    assert app.dataframe[0].value["Min. 2026"].isna().all()
+    app.button(key="reset_filters").click().run()
+    app.selectbox(key="punktacja_lipiec").set_value("Skala 0–200").run()
+    assert app.metric[1].value == "805"
+    app.number_input(key="minimum_od").set_value(172.30)
+    app.number_input(key="minimum_do").set_value(172.30).run()
+    assert app.dataframe[0].value["Min. 2026"].eq(172.3).all()
+    # AppTest nie wykonuje komponentu JS Folium. Podajemy wynik kliknięcia
+    # znacznika Lelewela, a sam znacznik sprawdzamy w przeglądarce.
+    app.session_state["pzo_map_selected_school_id"] = "pzo:612"
+    app.run()
+    assert not app.exception
+    assert any("poz. 91" in m.value for m in app.markdown)
+    assert ["172,30", "174,40", "178,60"] == [
+        m.value for m in app.metric if m.label in ("Minimum", "Mediana", "Maksimum")
+    ]
+    app.button(key="dodaj_mapa_2026_53591").click().run()
+    assert not app.exception
+    assert app.multiselect(key="wybor_klas_2026").value == ["53591"]
+    assert app.code[0].value == "?rok=2026&klasa=53591"

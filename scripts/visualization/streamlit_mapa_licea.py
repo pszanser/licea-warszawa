@@ -9,13 +9,16 @@ st.set_page_config(
 import logging
 import sys
 import os
+from functools import partial
 from pathlib import Path
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 import folium
 from folium.plugins import Fullscreen, LocateControl, HeatMap
+from folium.utilities import JsCode
 from streamlit_folium import st_folium
-import io
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +38,7 @@ FILTER_LABELS = {
     "first_language_levels": "Poziom pierwszego języka:",
     "second_languages": "Drugi język:",
     "second_language_levels": "Poziom drugiego języka:",
-    "points_range": "Zakres progów minimalnych:",
+    "points_range": "Zakres minimów szkół:",
     "show_heatmap": "Pokaż mapę cieplną szkół",
 }
 
@@ -45,13 +48,13 @@ FILTER_HELPS = {
     "ranking_top": "Wybierz 'Wszystkie' aby nie ograniczać po rankingu",
     "school_names": "Filtrowanie konkretnych szkół wg ich nazw",
     "class_types": "np. ogólny [O] lub dwujęzyczny [D]/[DW]",
-    "wanted_subjects": "Klasa musi je oferować",
+    "wanted_subjects": "Klasa musi oferować wszystkie wybrane rozszerzenia. WOS to wiedza o społeczeństwie. Historia i historia sztuki są osobnymi przedmiotami.",
     "avoided_subjects": "Klasa nie może ich mieć",
     "first_languages": "Klasa musi oferować wybrany pierwszy język",
     "first_language_levels": "Działa tylko dla roczników z informacją o poziomie",
     "second_languages": "Klasa musi oferować wybrany drugi język",
     "second_language_levels": "Działa tylko dla roczników z informacją o poziomie",
-    "points_range": "Wybierz dolny i górny próg",
+    "points_range": "Wybierz zakres minimum całej szkoły. Progi poszczególnych klas mogą być wyższe",
     "show_heatmap": "Zobacz zagęszczenie placówek",
 }
 
@@ -74,7 +77,7 @@ FILTER_DEFAULTS = {
 
 # Wykresy tabu Wizualizacje – etykiety i domyślny zestaw widocznych pozycji.
 CHART_OPTIONS = {
-    "histogram": "Rozkład progów punktowych",
+    "histogram": "Progi klas ogólnodostępnych",
     "bar_district": "Liczba klas w dzielnicach",
     "scatter_rank": "Ranking vs próg punktowy",
     "cooccurrence": "Współwystępowanie rozszerzeń",
@@ -109,12 +112,45 @@ from visualization.generate_map import (
     display_cell,
     find_school_by_map_point,
     format_points_display,
+    posortuj_oferte,
     select_school_classes_for_year,
     threshold_certainty_display,
     threshold_range_display,
 )
 from visualization import plots
 from visualization.release_notes import load_latest_release_notes
+from scripts.data_processing.wyniki_2026 import (
+    DATA_WYNIKOW,
+    ETAP_WYNIKOW,
+    PLIK_WYNIKOW,
+    ZRODLO_WYNIKOW,
+    ZWYKLA_SKALA,
+)
+from scripts.visualization.lipiec import (
+    pokaz_wynik_klasy,
+    przycisk_raportu,
+    wyniki_lipcowe,
+)
+from scripts.visualization.porownanie import (
+    identyfikatory_klas,
+    plan_rozszerzen,
+    opis_jezykow,
+)
+from scripts.visualization.porownywarka import (
+    ZAKLADKA,
+    pokaz_porownanie,
+    przygotuj_porownanie,
+    przycisk_porownania,
+    rok_z_linku,
+)
+from visualization.tabele import (
+    klucz_szkoly,
+    punkty,
+    eksport_excel,
+    opis_odniesienia,
+    tabela_klas,
+    tabela_szkol,
+)
 from analysis.score import (
     add_distance_from_point,
     haversine_km,
@@ -127,28 +163,29 @@ from api_clients.googlemaps_api import build_gmaps_client, geocode_address
 RELEASE_NOTES_URL = (
     "https://github.com/pszanser/licea-warszawa/blob/main/HISTORIA_ZMIAN.md"
 )
+PZO_URL = "https://rekrutacje-warszawa.pzo.edu.pl/omikron-public/"
 
 FIT_DISPLAY_COLUMNS = {
     "FitScore": "Dopasowanie",
+    "NazwaSzkoly": "Szkoła",
+    "OddzialNazwa": "Klasa",
+    "MinProg": "Próg",
+    "ZrodloOceny": "Źródło progu",
+    "AdmitMargin": "Margines pkt",
+    "RyzykoProgu": "Ryzyko progu",
+    "OdlegloscKm": "Odległość km",
+    "RankingPoz": "Ranking",
     "RankingScore": "Ranking pkt",
     "AdmissionScore": "Próg pkt",
     "DistanceScore": "Bliskość pkt",
     "ProfileScore": "Profil pkt",
     "BrakiDanych": "Braki danych",
     "Dlaczego": "Dlaczego",
-    "NazwaSzkoly": "Szkoła",
-    "OddzialNazwa": "Klasa",
-    "OdlegloscKm": "Odległość km",
-    "AdmitMargin": "Margines pkt",
-    "RyzykoProgu": "Ryzyko progu",
-    "RankingPoz": "Ranking",
-    "MinProg": "Próg",
     "Dzielnica": "Dzielnica",
     "PrzedmiotyRozszerzone": "Rozszerzenia",
     "Zawod": "Zawód",
     "JezykiObce": "Języki",
     "LiczbaMiejsc": "Miejsca",
-    "ProgUsedLevel": "Pewność progu",
 }
 
 
@@ -181,6 +218,7 @@ FIT_SCHOOL_SUMMARY_COLUMNS = [
     "ProfileScore",
     "RankingPoz",
     "MinProg",
+    "ZrodloOceny",
     "AdmitMargin",
     "RyzykoProgu",
     "BrakiDanych",
@@ -318,27 +356,25 @@ def _summarize_best_schools_for_display(fit_results: pd.DataFrame) -> pd.DataFra
     if fit_results.empty:
         return fit_results.iloc[0:0].copy()
 
-    required = {"SzkolaIdentyfikator", "FitScore"}
+    klucz = klucz_szkoly(fit_results)
+    required = {klucz, "FitScore"}
     missing = required.difference(fit_results.columns)
     if missing:
         missing_text = ", ".join(sorted(missing))
         raise ValueError(f"Brak kolumn do podsumowania szkół: {missing_text}")
 
     counts = (
-        fit_results.groupby("SzkolaIdentyfikator")
-        .size()
-        .rename("Liczba pasujących klas")
-        .reset_index()
+        fit_results.groupby(klucz).size().rename("Liczba pasujących klas").reset_index()
     )
     # Helper zostaje lokalny, żeby fragment Streamlit nie był wrażliwy na hot reload
     # modułu score; logika wyboru najlepszego wiersza pozostaje taka sama.
     best_schools = (
         fit_results.sort_values("FitScore", ascending=False, na_position="last")
-        .groupby("SzkolaIdentyfikator", sort=False, group_keys=False)
+        .groupby(klucz, sort=False, group_keys=False)
         .head(1)
         .copy()
     )
-    best_schools = best_schools.merge(counts, on="SzkolaIdentyfikator", how="left")
+    best_schools = best_schools.merge(counts, on=klucz, how="left")
     best_schools = best_schools.sort_values(
         "FitScore", ascending=False, na_position="last"
     )
@@ -355,6 +391,7 @@ def create_schools_map_streamlit(
     school_summary_from_filtered: dict,
     show_heatmap: bool = False,
     start_point: tuple[float, float] | None = None,
+    show_details_hint: bool = False,
 ):
     """
     Tworzy i zwraca mapę Folium z lokalizacjami szkół, korzystając z add_school_markers_to_map.
@@ -364,6 +401,14 @@ def create_schools_map_streamlit(
     szkół link „🚌 Sprawdź dojazd z Twojego punktu" kierujący do Google Maps transit.
     """
     m = folium.Map(location=WARSAW_CENTER_COORDS, zoom_start=11)
+    # Gdy dół ramki wychodzi poza ekran, domyślne przejęcie fokusu przez
+    # Leaflet przesuwa stronę między wciśnięciem i puszczeniem przycisku.
+    # Zostawiamy obsługę klawiatury, ale zatrzymujemy mapę pod kursorem.
+    m.on(
+        mousedown=JsCode(
+            "function () { this.getContainer().focus({preventScroll: true}); }"
+        )
+    )
     Fullscreen().add_to(m)
     LocateControl().add_to(m)
 
@@ -388,7 +433,7 @@ def create_schools_map_streamlit(
             school_summary_from_filtered=school_summary_from_filtered,
             origin_lat=origin_lat,
             origin_lon=origin_lon,
-            show_details_hint=True,
+            show_details_hint=show_details_hint,
         )
 
     if show_heatmap and not df_schools_to_display.empty:
@@ -483,6 +528,14 @@ def load_year_sheet_cached(
     return df
 
 
+def wczytaj_szczegoly_pzo(plik: Path, rok: int, wersja: int) -> dict[str, pd.DataFrame]:
+    """Odczytuje cięższe arkusze dopiero przy otwarciu szkoły lub dopasowania."""
+    return {
+        arkusz: load_year_sheet_cached(plik, arkusz, rok, wersja)
+        for arkusz in ("class_details", "school_details", "threshold_matches")
+    }
+
+
 @st.cache_data(show_spinner=False)
 def load_all_data(
     excel_file: Path, selected_year: int | None, data_version: int
@@ -496,6 +549,22 @@ def load_all_data(
     _ = data_version
     df_schools = load_school_data(excel_file, year=selected_year)
     df_classes = load_classes_data(excel_file, year=selected_year)
+    if df_classes is not None and selected_year is not None:
+        if "year" not in df_classes:
+            # Starszy jednoroczny plik Vulcan ma powtórzone nazwy grup i adresy URL.
+            df_classes["year"] = selected_year
+            for dane in (df_schools, df_classes):
+                if dane is not None and "IdSzkoly" in dane:
+                    dane["source_school_id"] = "vulcan:" + dane["IdSzkoly"].astype(str)
+            klucz = klucz_szkoly(df_classes)
+            jednoznaczne = df_classes.drop_duplicates(
+                [klucz, "OddzialNazwa"], keep=False
+            )
+            df_classes["IdPorownania"] = identyfikatory_klas(
+                jednoznaczne, selected_year
+            )
+        else:
+            df_classes["IdPorownania"] = identyfikatory_klas(df_classes, selected_year)
     return df_schools, df_classes
 
 
@@ -517,7 +586,7 @@ def _build_fit_dataframe_column_config() -> dict:
         ),
         "Próg pkt": st.column_config.NumberColumn(
             "Próg pkt",
-            help="Składowa oceny: szansa dostania się względem progu (0–100).",
+            help="Ocena zapasu punktów względem progu (0–100). Nie jest prawdopodobieństwem przyjęcia.",
             format="%.1f",
         ),
         "Bliskość pkt": st.column_config.NumberColumn(
@@ -531,13 +600,13 @@ def _build_fit_dataframe_column_config() -> dict:
         ),
         "Próg": st.column_config.NumberColumn(
             "Próg",
-            help="Próg punktowy klasy z poprzedniego roku.",
-            format="%.0f pkt",
+            help="Wynik użyty do obliczenia marginesu. Sprawdź rok i źródło w sąsiedniej kolumnie.",
+            format="%.2f pkt",
         ),
         "Margines pkt": st.column_config.NumberColumn(
             "Margines pkt",
-            help="Twoje punkty minus próg klasy. Dodatnie = bezpieczniej.",
-            format="%+.0f",
+            help="Różnica między Twoimi punktami a wartością z kolumny Próg.",
+            format="%+.2f",
         ),
         "Ranking": st.column_config.NumberColumn(
             "Ranking",
@@ -635,20 +704,6 @@ def _render_text_block(preview: object, full_text: object, label: str) -> None:
         st.caption("Brak opisu w danych źródłowych.")
 
 
-def _sort_school_classes_for_details(df_classes: pd.DataFrame) -> pd.DataFrame:
-    if df_classes.empty:
-        return df_classes.copy()
-    classes = df_classes.copy()
-    classes["_sort_threshold"] = pd.to_numeric(
-        classes.get("Prog_min_klasa"), errors="coerce"
-    )
-    return classes.sort_values(
-        ["_sort_threshold", "OddzialNazwa"],
-        ascending=[False, True],
-        na_position="last",
-    ).drop(columns=["_sort_threshold"], errors="ignore")
-
-
 def _selected_dataframe_position(table_state, row_count: int) -> int:
     selected_rows = []
     selection = getattr(table_state, "selection", None)
@@ -668,40 +723,46 @@ def _render_summary_value(label: str, value: object) -> None:
 
 
 def _render_pzo_class_summary(detail: pd.Series, class_row: pd.Series) -> None:
-    profile_value = display_cell(
-        detail.get("PrzedmiotyRozszerzone"), ""
-    ) or display_cell(detail.get("Zawod"), "")
-    language_value = display_cell(detail.get("JezykiObce"), "") or display_cell(
-        detail.get("JezykiObceIkonyOpis"), ""
-    )
-    summary_cols = st.columns([1, 2, 2, 1.2, 1.8])
-    with summary_cols[0]:
-        _render_summary_value(
-            "Miejsca", format_points_display(detail.get("LiczbaMiejsc"))
+    profil, wybor = plan_rozszerzen(detail)
+    profile_value = profil or display_cell(detail.get("Zawod"), "")
+    pierwszy = opis_jezykow(class_row.get("JezykiPierwszeOpcje"))
+    drugi = opis_jezykow(class_row.get("JezykiDrugieOpcje"))
+    language_value = " · ".join(
+        tekst
+        for tekst in (
+            f"I — {pierwszy}" if pierwszy else "",
+            f"II — {drugi}" if drugi else "",
         )
-    with summary_cols[1]:
-        _render_summary_value("Rozszerzenia / zawód", profile_value)
-    with summary_cols[2]:
-        _render_summary_value("Języki", language_value)
-    with summary_cols[3]:
-        _render_summary_value(
-            "Próg ref. 2025",
-            format_points_display(
-                class_row.get("MinProg", class_row.get("Prog_min_klasa"))
-            ),
+        if tekst
+    ) or display_cell(detail.get("JezykiObce"))
+    with st.grid(3, min_column_width=190):
+        with st.container():
+            _render_summary_value(
+                "Miejsca", format_points_display(detail.get("LiczbaMiejsc"))
+            )
+        with st.container():
+            _render_summary_value("Rozszerzenia / zawód", profile_value)
+        with st.container():
+            _render_summary_value("Języki", language_value)
+    if wybor:
+        st.caption(f"Do wyboru · {wybor}")
+    etykieta, wartosc = opis_odniesienia(class_row)
+    if wartosc is not None:
+        pewnosc = threshold_certainty_display(class_row.get("ProgUsedLevel"))
+        okres = (
+            "Skorygowane odniesienie"
+            if class_row.get("PzoSchoolMatchStatus") == "verified_name_address"
+            else "Odniesienie z maja"
         )
-    with summary_cols[4]:
-        _render_summary_value(
-            "Pewność",
-            threshold_certainty_display(
-                detail.get("ProgUsedLevel", class_row.get("ProgUsedLevel"))
-            ),
-        )
+        st.caption(f"{okres} · {etykieta} · {punkty(wartosc)} pkt ({pewnosc}).")
+    else:
+        st.caption("W maju brakowało historycznego odniesienia do tej klasy.")
 
 
 def _render_pzo_class_details(
     class_row: pd.Series,
     *,
+    miejsce: str,
     class_details: pd.DataFrame,
     school_details: pd.DataFrame,
     threshold_matches: pd.DataFrame,
@@ -715,6 +776,9 @@ def _render_pzo_class_details(
 
     st.markdown("**Szczegóły wybranej klasy 2026**")
     st.markdown(f"#### {display_cell(detail.get('OddzialNazwa'))}")
+    przycisk_porownania(class_row, miejsce)
+    if "Minimum2026" in class_row:
+        pokaz_wynik_klasy(class_row)
     _render_pzo_class_summary(detail, class_row)
 
     tab_offer, tab_profile, tab_criteria, tab_thresholds, tab_school = st.tabs(
@@ -722,7 +786,7 @@ def _render_pzo_class_details(
             "Oferta klasy",
             "Opis profilu",
             "Kryteria punktowane",
-            "Progi z 2025",
+            "Progi historyczne",
             "Szkoła",
         ]
     )
@@ -741,8 +805,8 @@ def _render_pzo_class_details(
                 ("Dyscyplina sportowa", detail.get("DyscyplinaSportowa")),
                 (
                     "Języki",
-                    display_cell(detail.get("JezykiObce"), "")
-                    or display_cell(detail.get("JezykiObceIkonyOpis"), ""),
+                    display_cell(detail.get("JezykiObceIkonyOpis"), "")
+                    or display_cell(detail.get("JezykiObce"), ""),
                 ),
             ]
         )
@@ -769,14 +833,10 @@ def _render_pzo_class_details(
                 st.write(criteria_text)
 
     with tab_thresholds:
+        etykieta, wartosc = opis_odniesienia(class_row)
         _detail_metric_grid(
             [
-                (
-                    "Próg referencyjny 2025",
-                    format_points_display(
-                        class_row.get("MinProg", class_row.get("Prog_min_klasa"))
-                    ),
-                ),
+                (etykieta, format_points_display(wartosc)),
                 (
                     "Status progu",
                     threshold_certainty_display(
@@ -794,7 +854,8 @@ def _render_pzo_class_details(
             with st.expander("Szczegóły techniczne dopasowania", expanded=False):
                 _detail_metric_grid(technical_rows)
         if (
-            not threshold_matches.empty
+            class_row.get("PzoSchoolMatchStatus") != "verified_name_address"
+            and not threshold_matches.empty
             and "source_class_id" in threshold_matches.columns
         ):
             candidates = threshold_matches[
@@ -854,14 +915,12 @@ def _render_pzo_class_details(
             ]
         )
         www = _display_value(source.get("WWW"), "")
-        pzo_url = _display_value(source.get("OfertaPzoUrl"), "")
         link_col1, link_col2 = st.columns(2)
         if www:
             with link_col1:
                 st.link_button("Strona szkoły", www, width="stretch")
-        if pzo_url:
-            with link_col2:
-                st.link_button("Wyszukiwarka PZO", pzo_url, width="stretch")
+        with link_col2:
+            st.link_button("Informacje o rekrutacji", PZO_URL, width="stretch")
         _render_text_block(
             source.get("OpisSzkolyPreview"),
             source.get("OpisSzkolyMarkdown"),
@@ -884,7 +943,7 @@ def _render_pzo_map_school_details(
     legacy_school_id = school_row.get("SzkolaIdentyfikator")
     school_detail = _first_detail_row(school_details, "source_school_id", school_id)
     school_source = school_detail if school_detail is not None else school_row
-    school_classes = _sort_school_classes_for_details(
+    school_classes = posortuj_oferte(
         _rows_for_school_id(df_filtered_classes, str(school_id))
     )
     legacy_school_classes = select_school_classes_for_year(
@@ -903,23 +962,30 @@ def _render_pzo_map_school_details(
         ranking_display = format_points_display(ranking_value)
     else:
         ranking_display = format_points_display(school_source.get("RankingPoz"))
-    legacy_threshold_count = 0
-    if not legacy_school_classes.empty and "Prog_min_klasa" in legacy_school_classes:
-        legacy_threshold_count = int(
-            pd.to_numeric(legacy_school_classes["Prog_min_klasa"], errors="coerce")
-            .notna()
-            .sum()
-        )
-    metric_cols = st.columns(4)
-    with metric_cols[0]:
-        st.metric("Oferta 2026", f"{len(school_classes)} klas")
-    with metric_cols[1]:
-        st.metric("Klasy 2025", f"{legacy_threshold_count} z progami")
-    with metric_cols[2]:
-        st.metric("Zakres progów 2025", threshold_range_display(legacy_school_classes))
-    with metric_cols[3]:
+    with st.grid(4, min_column_width=160):
+        st.metric("Pasujące klasy 2026", len(school_classes))
+        if "Minimum2026" in school_classes:
+            st.metric("Z wynikiem z lipca", int(school_classes["Minimum2026"].count()))
+            zwykle = school_classes.loc[
+                school_classes["Punktacja2026"].eq(ZWYKLA_SKALA), "Minimum2026"
+            ]
+            zakres = "—" if zwykle.empty else punkty(zwykle.min())
+            if zwykle.nunique() > 1:
+                zakres += f"–{punkty(zwykle.max())}"
+            st.metric(
+                "Minima w skali 0–200",
+                zakres,
+                help="Zakres minimów zakwalifikowanych do pasujących klas ogólnodostępnych.",
+            )
+        else:
+            st.metric(
+                "Klasy z progiem 2025",
+                int(legacy_school_classes["Prog_min_klasa"].count()),
+            )
+            st.metric(
+                "Zakres progów 2025", threshold_range_display(legacy_school_classes)
+            )
         st.metric("Ranking", ranking_display)
-
     info_col, links_col = st.columns([2, 1], vertical_alignment="top")
     with info_col:
         _detail_metric_grid(
@@ -932,11 +998,9 @@ def _render_pzo_map_school_details(
         )
     with links_col:
         www = _display_value(school_source.get("WWW"), "")
-        pzo_url = _display_value(school_source.get("OfertaPzoUrl"), "")
         if www:
             st.link_button("Strona szkoły", www, width="stretch")
-        if pzo_url:
-            st.link_button("Wyszukiwarka PZO", pzo_url, width="stretch")
+        st.link_button("Informacje o rekrutacji", PZO_URL, width="stretch")
 
     _render_text_block(
         school_source.get("OpisSzkolyPreview"),
@@ -946,7 +1010,9 @@ def _render_pzo_map_school_details(
 
     selected_class_row = None
     st.markdown("**Oferta 2026**")
-    st.caption("Aktualna oficjalna oferta PZO, zawężona aktywnymi filtrami.")
+    st.caption(
+        "Zaznacz wiersz, aby otworzyć kartę klasy. Oferta PZO z 30 kwietnia po uwzględnieniu filtrów."
+    )
     if school_classes.empty:
         st.info("Ta szkoła nie ma klas spełniających aktualne filtry.")
     else:
@@ -964,26 +1030,27 @@ def _render_pzo_map_school_details(
         )
         selected_class_row = school_classes.iloc[selected_position]
 
-    st.markdown("**Klasy 2025 z progami**")
-    st.caption(
-        "Pełna historia klas tej szkoły z poprzedniego naboru, bez filtrów 2026."
-    )
-    if legacy_school_classes.empty:
-        st.info("Brak klas 2025 dla tej szkoły w danych historycznych.")
-    else:
-        st.dataframe(
-            build_legacy_threshold_display_table(legacy_school_classes),
-            width="stretch",
-            hide_index=True,
-        )
-
     if selected_class_row is not None:
         _render_pzo_class_details(
             selected_class_row,
             class_details=class_details,
+            miejsce="mapa",
             school_details=school_details,
             threshold_matches=threshold_matches,
         )
+
+    with st.expander("Klasy 2025 z progami"):
+        st.caption(
+            "Pełna historia klas tej szkoły z poprzedniego naboru, bez filtrów 2026."
+        )
+        if legacy_school_classes.empty:
+            st.info("Brak klas 2025 dla tej szkoły w danych historycznych.")
+        else:
+            st.dataframe(
+                build_legacy_threshold_display_table(legacy_school_classes),
+                width="stretch",
+                hide_index=True,
+            )
 
 
 @st.fragment
@@ -1017,18 +1084,20 @@ def _render_fit_results(
         chip = f"📍 {coords_str} (źródło: {source_label})"
     st.caption(chip)
 
-    settings_col, weights_col = st.columns([1, 2])
+    settings_col, weights_col = st.columns([1, 2], divider=True)
     with settings_col:
         predicted_points = st.number_input(
             "Twoje przewidywane punkty",
             min_value=0.0,
-            max_value=300.0,
+            max_value=200.0,
             value=170.0,
-            step=5.0,
+            step=0.1,
+            key="fit_points",
+            persist_state="page",
             help=(
-                "Maks. 300 pkt (200 z egzaminu ósmoklasisty + 100 ze świadectwa "
-                "i osiągnięć). Średnie progi w warszawskich liceach to ~170–180 pkt. "
-                "Wpisz swój wynik z egzaminu próbnego lub szacunek."
+                "W podstawowej skali można zdobyć do 100 pkt za egzamin i do 100 pkt "
+                "za świadectwo i osiągnięcia. Przy dodatkowych sprawdzianach "
+                "sprawdź zasady wybranej klasy."
             ),
         )
         max_distance_km = st.slider(
@@ -1037,6 +1106,8 @@ def _render_fit_results(
             max_value=25,
             value=8,
             step=1,
+            key="fit_distance",
+            persist_state="page",
             help=(
                 "Szkoły położone dalej niż ten promień (w linii prostej) "
                 "nie będą brane pod uwagę."
@@ -1048,6 +1119,8 @@ def _render_fit_results(
             max_value=100,
             value=40,
             step=5,
+            key="fit_school_limit",
+            persist_state="page",
             help=(
                 "Spośród szkół w zadanym promieniu weźmiemy aż tyle "
                 "najbliższych. Więcej = wolniej, ale szerszy wybór."
@@ -1059,6 +1132,8 @@ def _render_fit_results(
             max_value=200,
             value=50,
             step=10,
+            key="fit_class_limit",
+            persist_state="page",
             help="Ograniczenie tabeli wyników — same najlepiej pasujące.",
         )
 
@@ -1073,16 +1148,18 @@ def _render_fit_results(
                 10,
                 6,
                 key="fit_weight_ranking",
+                persist_state="page",
                 help="Im wyżej, tym ważniejsza pozycja w rankingu Perspektyw.",
             )
         with w_col2:
             weight_admission = st.slider(
-                "Szansa dostania się",
+                "Zapas punktów",
                 0,
                 10,
                 8,
                 key="fit_weight_admission",
-                help="Im wyżej, tym ważniejszy zapas między Twoimi punktami a progiem klasy.",
+                persist_state="page",
+                help="Im wyżej, tym ważniejsza różnica między Twoimi punktami a progiem.",
             )
         with w_col3:
             weight_distance = st.slider(
@@ -1091,6 +1168,7 @@ def _render_fit_results(
                 10,
                 7,
                 key="fit_weight_distance",
+                persist_state="page",
                 help="Im wyżej, tym ważniejsza mała odległość od Twojego punktu startowego. Odległość liczona w linii prostej (nie czas dojazdu).",
             )
         st.caption(
@@ -1098,34 +1176,28 @@ def _render_fit_results(
             "— nie mają osobnej wagi."
         )
 
+    lipiec = "Minimum2026" in df_filtered_classes
     with st.expander("ℹ️ Jak liczymy dopasowanie?", expanded=False):
         st.markdown("""
-**Co robimy?** Każdej klasie dajemy ocenę dopasowania od 0 do 100. Im więcej, tym lepiej pasuje do Ciebie.
+Dopasowanie od 0 do 100 uwzględnia wybrane wagi. **Nie określa prawdopodobieństwa przyjęcia.**
 
-Ocena to mieszanka **trzech rzeczy** (proporcja zależy od suwaków po prawej):
+- **Renoma szkoły** zależy od miejsca w rankingu Perspektyw.
+- **Zapas punktów** to różnica pomiędzy Twoimi punktami i wynikiem z naboru.
+- **Bliskość** zależy od odległości w linii prostej. Dojazd komunikacją sprawdzisz przez link do Google Maps.
 
-- **Renoma szkoły** — im wyżej w rankingu Perspektyw, tym więcej punktów. Numer 1 = 100, ostatnia szkoła = ok. 0.
-- **Szansa dostania się** — porównujemy Twoje punkty z progiem klasy z poprzedniego roku.
-  - Twoje 175 pkt, klasa wymagała 160 → zapas +15 pkt → ocena ok. 90 (bardzo bezpiecznie).
-  - Twoje 160 pkt, klasa wymagała 160 → zapas 0 pkt → ocena ok. 50 (na styk).
-  - Twoje 145 pkt, klasa wymagała 160 → zapas −15 pkt → ocena ok. 10 (raczej za nisko).
-- **Bliskość** — odległość w linii prostej od Twojego punktu startowego.
-  - 0 km → 100, 7 km → ok. 50, 15 km i dalej → 0.
-  - żeby sprawdzić **rzeczywisty czas dojazdu** komunikacją miejską, kliknij kolumnę **🚌 Dojazd** przy danej klasie — otworzy Google Maps z gotową trasą.
-
-**Ryzyko progu** w tabeli wynika ze wspomnianego zapasu punktów:
-
-- 🟢 **bezpiecznie** — zapas co najmniej 15 pkt
-- 🟡 **realnie** — zapas 0–14 pkt
-- 🟠 **ryzykownie** — brakuje 1–10 pkt
-- 🔴 **bardzo ryzykownie** — brakuje więcej niż 10 pkt
-
-Wybrane rozszerzenia (np. matematyka) traktujemy jako filtr — klasy bez nich w ogóle nie wchodzą do oceny.
-Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta składowa liczy się jako 0 i pokazujemy to w kolumnie **Braki danych**.
-
-*Uwaga:* progi z poprzedniego roku to tylko wskazówka — w nowym naborze mogą być inne.
-            """)
-
+Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
+        """)
+        if lipiec:
+            st.write(
+                "Punkty porównujemy wyłącznie z minimum zakwalifikowanych do tej grupy "
+                "20 lipca 2026 r. w oddziałach ogólnodostępnych według obu źródeł. "
+                "Ustaw wagę punktów na zero, aby porównać wszystkie klasy według pozostałych kryteriów."
+            )
+        else:
+            st.write(
+                "Przy braku progu klasy używamy minimum szkoły. Może ono zawyżać zapas. "
+                "Brak obu wartości daje zero w tej składowej."
+            )
     weights = {
         "ranking": weight_ranking,
         "admission": weight_admission,
@@ -1168,21 +1240,16 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
         )
         return
 
-    shortlisted_ids = shortlisted_schools["SzkolaIdentyfikator"].tolist()
-    distance_cols = shortlisted_schools[
-        ["SzkolaIdentyfikator", "OdlegloscKm"]
-    ].drop_duplicates("SzkolaIdentyfikator")
-    classes_for_fit = df_filtered_classes[
-        df_filtered_classes["SzkolaIdentyfikator"].isin(shortlisted_ids)
-    ].copy()
-    classes_for_fit = classes_for_fit.drop(
+    klucz = klucz_szkoly(shortlisted_schools, df_filtered_classes)
+    odleglosci = shortlisted_schools[[klucz, "OdlegloscKm"]].drop_duplicates(klucz)
+    classes_for_fit = df_filtered_classes.drop(
         columns=["OdlegloscKm"], errors="ignore"
     ).merge(
-        distance_cols,
-        on="SzkolaIdentyfikator",
-        how="left",
+        odleglosci,
+        on=klucz,
+        how="inner",
+        validate="many_to_one",
     )
-
     fit_results = score_personalized_classes(
         classes_for_fit,
         points=predicted_points,
@@ -1200,6 +1267,19 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
         f"startowego, maksymalnie {shortlist_limit} najbliższych."
     )
 
+    do_sprawdzenia = fit_results[fit_results["FitScore"].isna()].copy()
+    fit_results = fit_results[fit_results["FitScore"].notna()].copy()
+    if not do_sprawdzenia.empty:
+        with st.expander(
+            f"Warto sprawdzić ({len(do_sprawdzenia)})", expanded=fit_results.empty
+        ):
+            st.caption(
+                "Te klasy są w pobliżu. Bez porównywalnego minimum nie wyliczamy im oceny. "
+                "Ustaw wagę punktów na zero, żeby uwzględnić je w zestawieniu."
+            )
+            inne = tabela_klas(do_sprawdzenia)
+            inne.insert(2, "Odległość km", do_sprawdzenia["OdlegloscKm"].round(1))
+            st.dataframe(inne, width="stretch", hide_index=True, key="warto_sprawdzic")
     total_matches = len(fit_results)
     top_n = min(int(top_classes_to_show), total_matches)
     top_results = fit_results.head(top_n).copy()
@@ -1207,7 +1287,7 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
     display_df = top_results[display_cols].rename(columns=FIT_DISPLAY_COLUMNS)
     for col in ["Ranking", "Próg", "Margines pkt"]:
         if col in display_df.columns:
-            display_df[col] = pd.to_numeric(display_df[col], errors="coerce").round(0)
+            display_df[col] = pd.to_numeric(display_df[col], errors="coerce").round(2)
     score_cols = [
         "Odległość km",
         "Dopasowanie",
@@ -1237,34 +1317,26 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
 
     column_config = _build_fit_dataframe_column_config()
 
-    st.markdown("**Najlepsze klasy dla mnie**")
-    st.caption(f"Pokazano top {top_n} z {total_matches} dopasowanych klas.")
     details_enabled = (
         enable_pzo_details and class_details is not None and not class_details.empty
     )
-    table_state = None
-    if details_enabled:
+    if not top_results.empty:
+        st.markdown("**Najlepsze klasy dla mnie**")
+        st.caption(f"Pokazano {top_n} z {total_matches} dopasowanych klas.")
         table_state = st.dataframe(
             display_df,
             width="stretch",
             hide_index=True,
             column_config=column_config,
-            on_select="rerun",
+            on_select="rerun" if details_enabled else "ignore",
             selection_mode="single-row",
-            key="fit_results_2026",
+            key=f"fit_results_{selected_year}",
         )
-    else:
-        st.dataframe(
-            display_df,
-            width="stretch",
-            hide_index=True,
-            column_config=column_config,
+        st.caption(
+            "Margines pokazuje różnicę względem minimum zakwalifikowanych z 20.07.2026. Wynik nie gwarantuje przyjęcia."
+            if lipiec
+            else "Zapas liczony od minimum szkoły może być zawyżony. Ocena nie gwarantuje przyjęcia."
         )
-    st.caption(
-        "Ryzyko progu: 🟢 bezpiecznie (zapas ≥15 pkt) · "
-        "🟡 realnie (0–14 pkt) · 🟠 ryzykownie (brak 1–10 pkt) · "
-        "🔴 bardzo ryzykownie (brak >10 pkt)."
-    )
     if details_enabled and not top_results.empty:
         selected_rows = []
         selection = getattr(table_state, "selection", None)
@@ -1276,6 +1348,7 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
         selected_position = min(int(selected_position), len(top_results) - 1)
         _render_pzo_class_details(
             top_results.iloc[selected_position],
+            miejsce="dopasowanie",
             class_details=(
                 class_details if class_details is not None else pd.DataFrame()
             ),
@@ -1303,6 +1376,7 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
                 "ProfileScore": "Profil pkt",
                 "RankingPoz": "Ranking",
                 "MinProg": "Próg",
+                "ZrodloOceny": "Źródło progu",
                 "AdmitMargin": "Margines pkt",
                 "RyzykoProgu": "Ryzyko progu",
                 "BrakiDanych": "Braki danych",
@@ -1314,7 +1388,7 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
             if col in school_summary.columns:
                 school_summary[col] = pd.to_numeric(
                     school_summary[col], errors="coerce"
-                ).round(0)
+                ).round(2)
         for col in score_cols:
             if col in school_summary.columns:
                 school_summary[col] = pd.to_numeric(
@@ -1364,21 +1438,16 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
             ", ".join(wanted_subjects_filter) or "brak",
         ),
     ]
-    fit_buf = io.BytesIO()
-    with pd.ExcelWriter(fit_buf, engine="openpyxl") as writer:
-        fit_results.to_excel(writer, index=False, sheet_name="Klasy")
-        if not school_summary.empty:
-            school_summary.to_excel(writer, index=False, sheet_name="Szkoly")
-        shortlisted_schools.to_excel(
-            writer, index=False, sheet_name="Szkoly_shortlista"
-        )
-        pd.DataFrame(export_params, columns=["Parametr", "Wartość"]).to_excel(
-            writer, index=False, sheet_name="Parametry"
-        )
-    fit_buf.seek(0)
+    arkusze = {"Klasy": fit_results}
+    if not do_sprawdzenia.empty:
+        arkusze["Warto sprawdzić"] = do_sprawdzenia
+    if not school_summary.empty:
+        arkusze["Szkoly"] = school_summary
+    arkusze["Szkoly_shortlista"] = shortlisted_schools
+    arkusze["Parametry"] = pd.DataFrame(export_params, columns=["Parametr", "Wartość"])
     st.download_button(
         label="📥 Pobierz moje dopasowanie (Excel)",
-        data=fit_buf,
+        data=partial(eksport_excel, arkusze),
         file_name=f"moje_dopasowanie_{selected_year}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         key=f"download_fit_{selected_year}",
@@ -1386,12 +1455,93 @@ Jeśli brakuje danych dla ważonej składowej (np. rankingu albo progu), ta skł
     )
 
 
-def main():
-    st.title("🏫 Mapa szkół średnich - Warszawa i okolice")
+def pokaz_wykres(fig: Figure) -> None:
+    """Zwalnia figurę po wysłaniu wykresu do przeglądarki."""
+    try:
+        st.pyplot(fig)
+    finally:
+        plt.close(fig)
+
+
+@st.dialog("Jak znaleźć klasę?", position="right")
+def pokaz_przewodnik() -> None:
+    """Wyjaśnia kroki wyboru szkoły bez odsuwania mapy w dół ekranu."""
     st.markdown("""
-    Aplikacja umożliwia interaktywne przeglądanie szkół średnich w Warszawie i okolicach oraz filtrowanie ich według różnych kryteriów.
+**1. Wybierz profil i języki**
+
+W panelu po lewej ustaw rok i filtry. Na telefonie otwórz panel strzałką
+w lewym górnym rogu. Zaznacz wszystkie rozszerzenia, których szukasz.
+Język obcy możesz wybrać niezależnie od rozszerzeń.
+
+**2. Sprawdź klasy**
+
+Pod mapą rozwiń listę pasujących klas. Porównaj lata i rodzaj progów.
+Minimum szkoły może pochodzić z zupełnie innej klasy.
+W ofercie 2026 kliknij znacznik szkoły, aby zobaczyć szczegóły.
+
+**3. Porównaj dojazd i punkty**
+
+Kliknij puste miejsce na mapie, np. pobliski przystanek. W zakładce
+**Moje dopasowanie** podaj swoje punkty i wybierz, co jest ważne.
+Odległość mierzymy w linii prostej. Link **Dojazd** otwiera trasę
+komunikacją miejską w Google Maps.
+
+**4. Porównaj klasy**
+
+W zakładce **Porównaj** wpisz nazwę szkoły lub kod klasy. Możesz też wybrać
+klasę pod mapą. Dodaj do pięciu grup. Filtry zmieniają listę podpowiedzi,
+a zaznaczone klasy zostają do czasu wyczyszczenia porównania.
+Przycisk **Udostępnij** tworzy link zawierający tylko rok i wybrane klasy.
+
+**5. Zachowaj wyniki**
+
+Pobierz Excel z klasami lub dopasowaniem. Ten drugi plik zawiera również
+Twój punkt startowy. Przed udostępnieniem sprawdź arkusz z parametrami.
+Przycisk **Resetuj filtry** czyści filtry i zapamiętany punkt. Porównanie ma osobny przycisk **Wyczyść**.
     """)
 
+
+def resetuj_filtry() -> None:
+    """Czyści filtry i prywatne ustawienia, zachowuje zakładkę i zestawienie."""
+    for klucz in [
+        *FILTER_DEFAULTS,
+        "ranking_top",
+        "points_range",
+        "punktacja_lipiec",
+        "minimum_od",
+        "minimum_do",
+        "viz_selected_charts",
+        "fit_start_source",
+        "fit_address_input",
+        "fit_weight_ranking",
+        "fit_weight_admission",
+        "fit_weight_distance",
+        "fit_points",
+        "fit_distance",
+        "fit_school_limit",
+        "fit_class_limit",
+        FIT_START_POINT_KEY,
+        FIT_START_POINT_HINT_KEY,
+        FIT_LAST_MAP_CLICK_KEY,
+        FIT_START_POINT_FEEDBACK_KEY,
+        PZO_MAP_SELECTED_SCHOOL_KEY,
+        "schools_map",
+    ]:
+        st.session_state.pop(klucz, None)
+    st.session_state["ranking_top"] = None
+
+
+def main():
+    """Wyświetla szkoły i klasy dla wybranego naboru."""
+    # Streamlit 1.68 podczas przeliczania zostawia poprzedni przycisk aktywny.
+    # Udostępniamy go dopiero z aktualną funkcją generującą plik.
+    st.html("""
+        <style>
+        [data-stale="true"] [data-testid="stDownloadButton"] {
+            visibility: hidden;
+        }
+        </style>
+        """)
     # Initialize session state for filters if not already set
     # Używamy globalnego FILTER_DEFAULTS
     for key, value in FILTER_DEFAULTS.items():
@@ -1408,7 +1558,9 @@ def main():
     default_year = get_default_year_cached(
         latest_excel_file, data_version, tuple(available_years)
     )
-    selected_year_state = st.session_state.get("selected_year")
+    selected_year_state = rok_z_linku(available_years) or st.session_state.get(
+        "selected_year"
+    )
     if selected_year_state not in available_years:
         st.session_state.pop("selected_year", None)
         selected_year_state = default_year
@@ -1420,7 +1572,7 @@ def main():
             available_years,
             index=default_index,
             key="selected_year",
-            help="Domyślnie pokazywany jest najnowszy kompletny rok danych.",
+            help="Wybierz rok naboru. Rok progu i rok rankingu mogą być inne.",
         )
         render_release_notes_expander()
 
@@ -1434,18 +1586,6 @@ def main():
     df_schools_raw, df_classes_raw = load_all_data(
         latest_excel_file, selected_year, data_version
     )
-    df_school_details = load_year_sheet_cached(
-        latest_excel_file, "school_details", selected_year, data_version
-    )
-    df_class_details = load_year_sheet_cached(
-        latest_excel_file, "class_details", selected_year, data_version
-    )
-    df_threshold_matches = load_year_sheet_cached(
-        latest_excel_file, "threshold_matches", selected_year, data_version
-    )
-    df_classes_2025 = load_year_sheet_cached(
-        latest_excel_file, "classes", 2025, data_version
-    )
 
     if df_schools_raw is None or df_classes_raw is None:
         st.error(
@@ -1453,10 +1593,21 @@ def main():
         )
         return
     enable_pzo_details = (
-        selected_year == 2026
-        and meta_row.get("data_status") == "official_offer"
-        and not df_class_details.empty
+        selected_year == 2026 and meta_row.get("data_status") == "official_offer"
     )
+    miasto = pd.DataFrame()
+    if enable_pzo_details:
+        try:
+            df_classes_raw, miasto = wyniki_lipcowe(
+                df_classes_raw, PLIK_WYNIKOW.stat().st_mtime_ns
+            )
+        except (OSError, ValueError, KeyError) as blad:
+            logger.warning("Nie udało się potwierdzić raportu miasta: %s", blad)
+            st.warning(
+                "Wyniki lipcowe są niedostępne. Pokazujemy wyłącznie stan z maja i starsze progi."
+            )
+    lipiec = not miasto.empty
+    wybor = przygotuj_porownanie(selected_year, df_classes_raw)
     ranking_year = get_filter_ranking_year(df_schools_raw, selected_year)
     ranking_max_reference = None
     if "RankingPoz" in df_classes_raw.columns:
@@ -1464,56 +1615,64 @@ def main():
         if not ranking_values.dropna().empty:
             ranking_max_reference = float(ranking_values.max())
 
-    # Przewodnik jest zawsze dostępny, ale domyślnie zwinięty.
-    onboarding_container = st.expander(
-        "👋 Pierwszy raz tutaj? Zobacz przewodnik po aplikacji",
-        expanded=False,
-    )
+    w_porownaniu = st.session_state.get("active_view") == ZAKLADKA
+    if not w_porownaniu:
+        st.title(
+            "Szkoły średnie w Warszawie"
+            if selected_year == 2026
+            else "Szkoły średnie w Warszawie i okolicach"
+        )
+        if lipiec:
+            status_label = f"Oferta PZO z 30.04.2026 · {ETAP_WYNIKOW} · {DATA_WYNIKOW}"
+            st.markdown(
+                f"**Nabór 2026/27** · [Zakwalifikowani, 20 lipca 2026]({ZRODLO_WYNIKOW}) "
+                "· Wyniki sprzed potwierdzenia woli przyjęcia."
+            )
+        elif selected_year == 2026 and meta_row.get("threshold_mode") == "reference":
+            st.markdown(
+                "**Oferta 2026/27** z 30 kwietnia. Odniesienia z lat 2025 i 2024."
+            )
+        else:
+            st.markdown(f"**Nabór {selected_year}** · {status_label}")
 
-    with onboarding_container:
-        st.markdown("""
-**Aplikacja pomaga wybrać szkołę średnią w 4 krokach:**
-
-1. **⬅️ Filtry (lewy pasek)** — zacznij od ograniczenia listy: typ szkoły,
-   ranking, poszukiwane lub unikane przedmioty rozszerzone, zakres progów
-   punktowych. Liczby u góry (Szkoły, Klasy, Średni próg) reagują na bieżąco.
-2. **🗺️ Mapa** — zobacz lokalizacje szkół. **Kliknij znacznik szkoły**,
-   żeby wybrać ją na mapie — pod mapą pojawią się dane szkoły, oferta 2026,
-   klasy 2025 z progami i szczegóły wybranej klasy. **Kliknij pusty fragment mapy**,
-   żeby zaznaczyć swój punkt startowy (np. dom). Pojawi się fioletowa pinezka 🏠.
-   Po ustawieniu punktu, dymek każdej szkoły pokazuje link
-   **🚌 Sprawdź dojazd z Twojego punktu** — otwiera Google Maps z trasą komunikacją miejską.
-3. **🎯 Moje dopasowanie** — policzymy ranking klas dopasowanych do Ciebie
-   na podstawie Twoich punktów, ważności kryteriów (renoma / szansa / bliskość)
-   i odległości **w linii prostej** od Twojego punktu startowego. Punkt startowy możesz też wpisać jako adres.
-   W tabeli wyników kliknij **🚌 Dojazd**, żeby sprawdzić rzeczywisty czas dojazdu w Google Maps.
-4. **📊 Wizualizacje** — wykresy pomagające porównać szkoły (rozkład progów,
-   liczba klas w dzielnicach, ranking vs próg).
-
-💡 **Wskazówka:** przycisk **Resetuj filtry** w lewym pasku przywraca stan
-początkowy. Wyniki możesz pobrać do Excela (przyciski pod mapą i pod tabelą
-dopasowania).
-            """)
-        st.caption("Możesz wrócić do tego przewodnika w każdej chwili.")
-
-    # prezentujemy nazwę tylko przy lokalnym uruchomieniu
-    # (w przypadku uruchomienia w chmurze Streamlit nazwa pliku zawiera "_SL")
-    if "_SL" not in latest_excel_file.name:
-        with st.expander("ℹ️ Informacje o danych", expanded=False):
-            st.write(f"Plik źródłowy: `{latest_excel_file.name}`")
-            st.write(f"Rok danych: **{selected_year}** | status: **{status_label}**")
-            if not quality.empty:
-                q = quality.iloc[0]
-                st.caption(
-                    "Kontrola danych: "
-                    f"szkoły {int(q.get('schools_count', 0))}, "
-                    f"klasy/wiersze {int(q.get('classes_count', 0))}, "
-                    f"progi klasowe w {int(q.get('classes_with_threshold', 0))} wierszach, "
-                    f"progi szkolne w {int(q.get('classes_with_school_threshold', 0))} wierszach."
+        with st.container(horizontal=True, gap="small"):
+            if st.button(
+                "Jak korzystać z mapy?",
+                icon=":material/help_outline:",
+                key="show_guide",
+            ):
+                pokaz_przewodnik()
+            if lipiec:
+                przycisk_raportu(miasto)
+            with st.popover("O danych", icon=":material/info:"):
+                st.write(f"Rok naboru **{selected_year}**")
+                if lipiec:
+                    st.markdown(
+                        f"Oferta PZO z 30 kwietnia ma **{len(df_classes_raw)} grup**. "
+                        f"Do **{int(miasto['source_class_id'].count())}** z nich przypisaliśmy wyniki z 20 lipca "
+                        "po dzielnicy, szkole i pełnym opisie grupy. "
+                        "W tabeli miasta możesz sprawdzić również grupy bez pary oraz różnice typu oddziału."
+                    )
+                    st.caption(
+                        "Historyczne progi z 2025 i 2024 r. to punkt odniesienia dostępny w maju."
+                    )
+                elif pd.notna(threshold_label) and threshold_label:
+                    st.write(f"Porównanie punktów wykorzystuje {threshold_label}.")
+                st.write(f"Ranking Perspektyw do {ranking_year} r.")
+                if not quality.empty and not lipiec:
+                    q = quality.iloc[0]
+                    st.caption(
+                        f"W całym zbiorze jest {int(q.get('schools_count', 0))} szkół "
+                        f"i {int(q.get('classes_count', 0))} klas. "
+                        f"Próg klasy jest dostępny dla {int(q.get('classes_with_threshold', 0))} z nich."
+                    )
+                st.write(
+                    "Wynik z poprzedniego naboru nie gwarantuje przyjęcia. "
+                    "Klasy z dodatkowymi sprawdzianami mogą stosować inną skalę punktów."
                 )
-    else:
-        st.caption(f"Rok danych: **{selected_year}** · status: **{status_label}**")
-
+                st.markdown(f"[Komunikaty systemu rekrutacji]({PZO_URL})")
+                if "_SL" not in latest_excel_file.name:
+                    st.caption(f"Plik danych: {latest_excel_file.name}")
     available_subjects = get_subjects_from_dataframe(df_classes_raw)
     available_languages = get_language_filter_options_from_dataframe(df_classes_raw)
     available_class_types = (
@@ -1525,46 +1684,7 @@ dopasowania).
     with st.sidebar:
         st.header("Filtry")
 
-        if st.button("Resetuj filtry"):
-            # Bezwarunkowo czyścimy wszystkie klucze widgetów filtrów. Po `pop`
-            # i `st.rerun()` widgety odbudują się z domyślnych wartości
-            # przekazanych w konstruktorze (np. selectbox `index=0`,
-            # slider `value=(min, max)`, multiselect bez `default=` → []).
-            filter_widget_keys = [
-                "school_type",
-                "school_names",
-                "class_types",
-                "wanted_subjects",
-                "avoided_subjects",
-                "first_languages",
-                "first_language_levels",
-                "second_languages",
-                "second_language_levels",
-                "show_heatmap",
-                "points_range",
-                "viz_selected_charts",
-            ]
-            # Plus stan zakładki „Moje dopasowanie", który zależy od filtrów.
-            fit_widget_keys = [
-                "fit_start_source",
-                "fit_address_input",
-                "fit_weight_ranking",
-                "fit_weight_admission",
-                "fit_weight_distance",
-                FIT_START_POINT_KEY,
-                FIT_START_POINT_HINT_KEY,
-                FIT_LAST_MAP_CLICK_KEY,
-                FIT_START_POINT_FEEDBACK_KEY,
-                PZO_MAP_SELECTED_SCHOOL_KEY,
-                "schools_map",
-            ]
-            for k in filter_widget_keys + fit_widget_keys:
-                st.session_state.pop(k, None)
-            # selectbox z None jako wartością domyślną wymaga jawnego ustawienia
-            # (samo pop nie zawsze resetuje do index=0 w Streamlit)
-            st.session_state["ranking_top"] = None
-            st.rerun()
-
+        st.button("Resetuj filtry", key="reset_filters", on_click=resetuj_filtry)
         st.subheader("Typ szkoły")
         school_type_options = ["liceum", "technikum", "branżowa"]
         selected_school_types = st.multiselect(
@@ -1679,47 +1799,88 @@ dopasowania).
         else:
             selected_second_language_levels = []
 
-        progi_label = "Progi punktowe szkoły"
-        if pd.notna(threshold_label) and str(threshold_label).strip():
-            progi_label = f"{progi_label} ({threshold_label})"
-        st.subheader(progi_label)
-
-        progi_series = (
-            pd.to_numeric(df_classes_raw.get("Prog_min_szkola"), errors="coerce")
-            if "Prog_min_szkola" in df_classes_raw.columns
-            else pd.Series(dtype=float)
-        )
-        progi_valid = progi_series.dropna()
-        if not progi_valid.empty:
-            min_pts = float(np.floor(progi_valid.min()))
-            max_pts = float(np.ceil(progi_valid.max()))
+        zasady = "Wszystkie"
+        if lipiec:
+            st.subheader("Wyniki klas · lipiec 2026")
+            zasady = st.selectbox(
+                "Punktacja",
+                ["Wszystkie", "Skala 0–200", "Sprawdź zasady", "Bez wyniku"],
+                key="punktacja_lipiec",
+            )
+            od, do = st.columns(2)
+            limit = float(np.ceil(df_classes_raw["Minimum2026"].max()))
+            min_class_points_filter = od.number_input(
+                "Minimum od",
+                value=None,
+                min_value=0.0,
+                max_value=limit,
+                step=0.05,
+                placeholder="np. 140",
+                key="minimum_od",
+                disabled=zasady == "Bez wyniku",
+            )
+            max_class_points_filter = do.number_input(
+                "Minimum do",
+                value=None,
+                min_value=0.0,
+                max_value=limit,
+                step=0.05,
+                placeholder="np. 170",
+                key="minimum_do",
+                disabled=zasady == "Bez wyniku",
+            )
+            if zasady == "Bez wyniku":
+                min_class_points_filter = max_class_points_filter = None
+            if (
+                min_class_points_filter is not None
+                and max_class_points_filter is not None
+                and min_class_points_filter > max_class_points_filter
+            ):
+                st.warning("Dolna granica jest większa od górnej.")
+            st.caption(
+                "Wpisz zakres minimum zakwalifikowanych. Puste pola pozostawiają także klasy bez wyniku. Niektóre oddziały stosują inną skalę."
+            )
         else:
-            min_pts, max_pts = 100.0, 200.0
-        if max_pts <= min_pts:
-            max_pts = min_pts + 1.0
+            progi_label = "Progi punktowe szkoły"
+            if pd.notna(threshold_label) and str(threshold_label).strip():
+                progi_label = f"{progi_label} ({threshold_label})"
+            st.subheader(progi_label)
 
-        points_range = st.slider(
-            FILTER_LABELS["points_range"],
-            min_value=min_pts,
-            max_value=max_pts,
-            value=(min_pts, max_pts),
-            step=1.0,
-            key="points_range",
-            help=(
-                f"{FILTER_HELPS['points_range']} "
-                f"(pełny zakres {int(min_pts)}–{int(max_pts)} pkt = brak filtra)."
-            ),
-        )
-        # Filtr aktywny tylko gdy zakres został zawężony (porównujemy z marginesem na float).
-        if points_range[0] > min_pts + 0.5:
-            min_class_points_filter = points_range[0]
-        else:
-            min_class_points_filter = None
-        if points_range[1] < max_pts - 0.5:
-            max_class_points_filter = points_range[1]
-        else:
-            max_class_points_filter = None
+            progi_series = (
+                pd.to_numeric(df_classes_raw.get("Prog_min_szkola"), errors="coerce")
+                if "Prog_min_szkola" in df_classes_raw.columns
+                else pd.Series(dtype=float)
+            )
+            progi_valid = progi_series.dropna()
+            if not progi_valid.empty:
+                min_pts = float(np.floor(progi_valid.min()))
+                max_pts = float(np.ceil(progi_valid.max()))
+            else:
+                min_pts, max_pts = 100.0, 200.0
+            if max_pts <= min_pts:
+                max_pts = min_pts + 1.0
 
+            points_range = st.slider(
+                FILTER_LABELS["points_range"],
+                min_value=min_pts,
+                max_value=max_pts,
+                value=(min_pts, max_pts),
+                step=1.0,
+                key="points_range",
+                help=(
+                    f"{FILTER_HELPS['points_range']} "
+                    f"(pełny zakres {int(min_pts)}–{int(max_pts)} pkt = brak filtra)."
+                ),
+            )
+            # Filtr aktywny tylko gdy zakres został zawężony (porównujemy z marginesem na float).
+            if points_range[0] > min_pts + 0.5:
+                min_class_points_filter = points_range[0]
+            else:
+                min_class_points_filter = None
+            if points_range[1] < max_pts - 0.5:
+                max_class_points_filter = points_range[1]
+            else:
+                max_class_points_filter = None
         st.divider()
 
         show_heatmap = st.checkbox(
@@ -1748,6 +1909,15 @@ dopasowania).
             df_schools_by_type["NazwaSzkoly"].isin(selected_school_names)
         ]
 
+    if zasady != "Wszystkie":
+        ma_wynik = df_classes_by_type["Minimum2026"].notna()
+        zwykle = df_classes_by_type["Punktacja2026"].eq(ZWYKLA_SKALA)
+        maski = {
+            "Skala 0–200": zwykle,
+            "Sprawdź zasady": ma_wynik & ~zwykle,
+            "Bez wyniku": ~ma_wynik,
+        }
+        df_classes_by_type = df_classes_by_type.loc[maski[zasady]]
     df_filtered_classes = apply_filters_to_classes(
         df_classes_by_type,
         wanted_subjects=wanted_subjects_filter,
@@ -1770,6 +1940,7 @@ dopasowania).
             max_ranking_poz_filter is not None,
             min_class_points_filter is not None,
             max_class_points_filter is not None,
+            zasady != "Wszystkie",
             bool(selected_school_types),
             bool(selected_class_types),
             bool(selected_school_names),
@@ -1780,7 +1951,7 @@ dopasowania).
         ]
     )
 
-    if df_filtered_classes.empty and any_filters_active:
+    if df_filtered_classes.empty and any_filters_active and not w_porownaniu:
         st.warning("Żadne klasy nie spełniają podanych kryteriów filtrowania.")
     elif df_filtered_classes.empty and not df_classes_raw.empty:
         st.warning("Brak klas w danych wejściowych lub wszystkie zostały odfiltrowane.")
@@ -1825,20 +1996,36 @@ dopasowania).
         filter_entries.append(
             (f"Ranking Perspektyw {int(ranking_year)} TOP", max_ranking_poz_filter)
         )
+    if zasady != "Wszystkie":
+        filter_entries.append(("Punktacja", zasady))
+    poziom = "klasy w lipcu 2026" if lipiec else "szkoły"
     if min_class_points_filter is not None:
         filter_entries.append(
-            ("Minimalny próg punktowy klasy", min_class_points_filter)
+            (f"Dolna granica minimum {poziom}", min_class_points_filter)
         )
     if max_class_points_filter is not None:
         filter_entries.append(
-            ("Maksymalny próg punktowy klasy", max_class_points_filter)
+            (f"Górna granica minimum {poziom}", max_class_points_filter)
         )
     export_filter_entries = [
         ("Rok danych", selected_year),
         ("Status danych", status_label),
     ] + filter_entries
-
-    if filter_entries:
+    if lipiec:
+        export_filter_entries.extend(
+            [
+                ("Źródło wyników", ZRODLO_WYNIKOW),
+                (
+                    "Minimum2026, Mediana2026, Maksimum2026",
+                    "Zakwalifikowani do grupy 20.07.2026, przed potwierdzeniem woli przyjęcia",
+                ),
+                (
+                    "Prog_min_klasa, Prog_min_szkola",
+                    "Historyczne odniesienia z maja, patrz kolumny roku progu",
+                ),
+            ]
+        )
+    if filter_entries and not w_porownaniu:
         with st.expander(f"🔎 Aktywne filtry ({len(filter_entries)})", expanded=True):
             for label, value in filter_entries:
                 st.markdown(f"- **{label}:** {value}")
@@ -1847,18 +2034,13 @@ dopasowania).
     # w session_state["schools_map"]. Dzięki temu możemy zaktualizować punkt startowy
     # ZANIM zbudujemy nowy obiekt mapy (jeden render zamiast dwóch).
     prev_map_state = st.session_state.get("schools_map") or {}
-    prev_clicked_school_id = (
-        _school_id_from_map_state(prev_map_state, df_schools_to_display)
-        if enable_pzo_details
-        else None
-    )
+    # Folium pamięta ostatni znacznik (last_object_clicked) także po kliknięciu
+    # tła. Nowy last_clicked niezależnie od znacznika ustawia początek trasy.
     pre_clicked_point = select_start_point(prev_map_state, allow_center=False)
     pre_clicked_key = _point_event_key(pre_clicked_point)
     active_start_source = st.session_state.get("fit_start_source") or "Klik na mapie"
     if pre_clicked_point is not None and pre_clicked_key != _get_last_map_click_key():
-        if prev_clicked_school_id:
-            st.session_state[PZO_MAP_SELECTED_SCHOOL_KEY] = prev_clicked_school_id
-        elif active_start_source == "Klik na mapie":
+        if active_start_source == "Klik na mapie":
             _remember_start_point(pre_clicked_point, source="klik na mapie")
             if not st.session_state.get(FIT_START_POINT_HINT_KEY):
                 st.toast(
@@ -1876,53 +2058,85 @@ dopasowania).
         else None
     )
 
-    map_object = create_schools_map_streamlit(
-        df_schools_to_display=df_schools_to_display,
-        class_count_per_school=count_filtered_classes,
-        filtered_class_details_per_school=detailed_filtered_classes_info,
-        school_summary_from_filtered=school_summary_from_filtered,
-        show_heatmap=show_heatmap,
-        start_point=start_point_for_map,
-    )
-
-    total_schools = len(df_schools_raw)
-    total_classes = len(df_classes_raw)
-    matching_schools = len(df_schools_to_display)
-    matching_classes = (
-        sum(count_filtered_classes.values()) if count_filtered_classes else 0
-    )
-
-    avg_points = None
-    if not df_filtered_classes.empty:
-        serie = df_filtered_classes.apply(
-            lambda r: (
-                r["Prog_min_klasa"]
-                if pd.notna(r["Prog_min_klasa"])
-                else r["Prog_min_szkola"]
-            ),
-            axis=1,
+    if not w_porownaniu:
+        total_schools = len(df_schools_raw)
+        total_classes = len(df_classes_raw)
+        matching_schools = len(df_schools_to_display)
+        matching_classes = (
+            sum(count_filtered_classes.values()) if count_filtered_classes else 0
         )
-        avg_points_calc = serie.mean()
-        if pd.notna(avg_points_calc):
-            avg_points = float(avg_points_calc)
 
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        st.metric("Szkoły", f"{matching_schools} / {total_schools}")
-    with col2:
-        st.metric("Klasy", f"{matching_classes} / {total_classes}")
-    with col3:
-        if avg_points is not None:
-            st.metric("Średni próg (pasujące klasy)", f"{avg_points:.1f} pkt")
-        else:
-            st.metric("Średni próg (pasujące klasy)", "—")
-
-    tab_map, tab_fit, tab_viz = st.tabs(
-        ["🗺️ Mapa", "🎯 Moje dopasowanie", "📊 Wizualizacje"]
+        progi_klas = plots.progi_klasowe(df_filtered_classes)
+        with st.grid(4, min_column_width=134, gap="small"):
+            st.metric(
+                f"Szkoły (z {total_schools})" if any_filters_active else "Szkoły",
+                matching_schools,
+            )
+            st.metric(
+                f"Klasy (z {total_classes})" if any_filters_active else "Klasy",
+                matching_classes,
+            )
+            if lipiec:
+                st.metric(
+                    "Z wynikiem",
+                    len(progi_klas),
+                    help="Grupy z wynikiem kwalifikacji z 20 lipca, także z innymi zasadami punktacji.",
+                )
+                st.metric(
+                    "Bez wyniku",
+                    matching_classes - len(progi_klas),
+                    help="Grupy PZO bez jednoznacznego powiązania z tabelą miasta.",
+                )
+            else:
+                tylko_szkola = int(
+                    (
+                        df_filtered_classes["Prog_min_klasa"].isna()
+                        & df_filtered_classes["Prog_min_szkola"].notna()
+                    ).sum()
+                )
+                st.metric("Z progiem klasy", len(progi_klas))
+                st.metric(
+                    "Tylko próg szkoły",
+                    tylko_szkola,
+                    help="Znamy jedynie najniższy próg z całej szkoły.",
+                )
+        if not lipiec:
+            bez_progu = matching_classes - len(progi_klas) - tylko_szkola
+            if bez_progu:
+                st.caption(f"Klasy bez informacji o progach — {bez_progu}.")
+    # Po przejściu z przycisku w karcie karta przeglądarki mogła przy kolejnym
+    # zdarzeniu odesłać poprzednią zakładkę. Uzgadniamy też domyślny widok.
+    tab_map, tab_compare, tab_fit, tab_viz = st.tabs(
+        ["🗺️ Mapa", ZAKLADKA, "🎯 Moje dopasowanie", "📊 Wizualizacje"],
+        default=st.session_state.get("active_view", "🗺️ Mapa"),
+        key="active_view",
+        on_change="rerun",
     )
 
+    if tab_compare.open:
+        with tab_compare:
+            szczegoly = (
+                load_year_sheet_cached(
+                    latest_excel_file, "class_details", selected_year, data_version
+                )
+                if wybor and enable_pzo_details
+                else pd.DataFrame()
+            )
+            pokaz_porownanie(
+                selected_year, df_classes_raw, df_filtered_classes, wybor, szczegoly
+            )
+        return
     with tab_map:
-        st.subheader("Mapa szkół")
+        map_object = create_schools_map_streamlit(
+            df_schools_to_display=df_schools_to_display,
+            class_count_per_school=count_filtered_classes,
+            filtered_class_details_per_school=detailed_filtered_classes_info,
+            school_summary_from_filtered=school_summary_from_filtered,
+            show_heatmap=show_heatmap,
+            start_point=start_point_for_map,
+            show_details_hint=enable_pzo_details,
+        )
+
         map_state = st_folium(
             map_object,
             width=None,
@@ -1957,25 +2171,47 @@ dopasowania).
                 _render_pzo_map_school_details(
                     selected_school_rows.iloc[0],
                     df_filtered_classes=df_filtered_classes,
-                    legacy_classes=df_classes_2025,
-                    class_details=df_class_details,
-                    school_details=df_school_details,
-                    threshold_matches=df_threshold_matches,
+                    legacy_classes=load_year_sheet_cached(
+                        latest_excel_file, "classes", 2025, data_version
+                    ),
+                    **wczytaj_szczegoly_pzo(
+                        latest_excel_file, selected_year, data_version
+                    ),
                 )
 
         if not df_filtered_classes.empty:
-            buf = io.BytesIO()
-            with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-                df_filtered_classes.to_excel(writer, index=False, sheet_name="Klasy")
-                if export_filter_entries:
-                    filters_df = pd.DataFrame(
-                        export_filter_entries, columns=["Filtr", "Wartość"]
+            with st.expander("Pokaż listę pasujących klas"):
+                st.caption(
+                    "Wyniki zakwalifikowanych z 20 lipca 2026. Puste pole oznacza brak wyniku. Odniesienie z maja dotyczy starszego naboru."
+                    if lipiec
+                    else "Sprawdź rok progu. Puste pole oznacza brak danych. Minimum szkoły może dotyczyć innej klasy."
+                )
+                zaznaczenie = st.dataframe(
+                    tabela_klas(df_filtered_classes),
+                    key="matching_classes",
+                    width="stretch",
+                    hide_index=True,
+                    on_select="rerun",
+                    selection_mode="single-row",
+                )
+                if zaznaczenie.selection.rows:
+                    indeks = _selected_dataframe_position(
+                        zaznaczenie, len(df_filtered_classes)
                     )
-                    filters_df.to_excel(writer, index=False, sheet_name="Parametry")
-            buf.seek(0)
+                    wybrana = df_filtered_classes.iloc[indeks]
+                    st.write(_format_class_option(wybrana))
+                    przycisk_porownania(wybrana, "lista")
+                else:
+                    st.caption("Zaznacz wiersz, aby dodać klasę do porównania.")
+            arkusze = {
+                "Klasy": df_filtered_classes,
+                "Parametry": pd.DataFrame(
+                    export_filter_entries, columns=["Filtr", "Wartość"]
+                ),
+            }
             st.download_button(
                 label="📥 Pobierz dane klas (Excel)",
-                data=buf,
+                data=partial(eksport_excel, arkusze),
                 file_name=f"moje_klasy_{selected_year}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 key=f"download_classes_{selected_year}",
@@ -1984,77 +2220,20 @@ dopasowania).
 
         if not df_schools_to_display.empty:
             with st.expander("Pokaż listę pasujących szkół", expanded=False):
-                schools_summary_list = []
-                for _, school_row in df_schools_to_display.iterrows():
-                    szk_id = school_row["SzkolaIdentyfikator"]
-                    class_count = count_filtered_classes.get(szk_id, 0)
-
-                    min_threshold_from_filtered_classes = None
-                    if (
-                        szk_id in school_summary_from_filtered
-                        and "Prog_min_szkola" in school_summary_from_filtered[szk_id]
-                    ):
-                        min_threshold_from_filtered_classes = (
-                            school_summary_from_filtered[szk_id]["Prog_min_szkola"]
-                        )
-                    elif szk_id in detailed_filtered_classes_info:
-                        thresholds = [
-                            class_info.get("min_pkt_klasy")
-                            for class_info in detailed_filtered_classes_info[szk_id]
-                            if class_info.get("min_pkt_klasy") is not None
-                        ]
-                        if thresholds:
-                            min_threshold_from_filtered_classes = min(thresholds)
-
-                    display_ranking = school_row.get("RankingPoz")
-                    if pd.notna(display_ranking):
-                        display_ranking = (
-                            int(display_ranking)
-                            if display_ranking == display_ranking // 1
-                            else float(display_ranking)
-                        )
-                    else:
-                        display_ranking = None
-
-                    schools_summary_list.append(
-                        {
-                            "Nazwa szkoły": school_row["NazwaSzkoly"],
-                            "Dzielnica": school_row["Dzielnica"],
-                            "Ranking": display_ranking,
-                            "Liczba pasujących klas": class_count,
-                            "Min. próg pkt. (z pasujących klas)": (
-                                min_threshold_from_filtered_classes
-                                if pd.notna(min_threshold_from_filtered_classes)
-                                else None
-                            ),
-                        }
-                    )
-
-                schools_summary_df = pd.DataFrame(schools_summary_list)
-
-                if "Min. próg pkt. (z pasujących klas)" in schools_summary_df.columns:
-                    schools_summary_df["Min. próg pkt. (z pasujących klas)"] = (
-                        pd.to_numeric(
-                            schools_summary_df["Min. próg pkt. (z pasujących klas)"],
-                            errors="coerce",
-                        )
-                    )
-
-                if "Ranking" in schools_summary_df.columns:
-                    schools_summary_df["Ranking"] = pd.to_numeric(
-                        schools_summary_df["Ranking"], errors="coerce"
-                    )
-
-                st.dataframe(schools_summary_df, width="stretch")
-
+                st.dataframe(
+                    tabela_szkol(df_schools_to_display, count_filtered_classes),
+                    key="matching_schools",
+                    width="stretch",
+                    hide_index=True,
+                )
     with tab_fit:
         st.subheader("Moje dopasowanie")
         st.caption(
-            "Porównujemy szkoły po trzech rzeczach: pozycji w rankingu Perspektyw, "
-            "szansie dostania się (Twoje punkty vs próg klasy) i odległości od "
-            "wybranego miejsca."
+            "Porównujemy ranking, odległość w linii prostej i minimum zakwalifikowanych do klasy 20 lipca 2026. "
+            "Przy włączonej wadze punktów osobno pokazujemy klasy bez porównywalnego wyniku."
+            if lipiec
+            else "Porównujemy ranking, zapas punktów i odległość w linii prostej. Gdy brakuje progu klasy, używamy minimum szkoły. Klasy z dodatkowymi sprawdzianami mogą mieć inną skalę punktów."
         )
-
         if df_filtered_classes.empty or df_schools_to_display.empty:
             st.info("Najpierw dobierz filtry tak, aby zostały pasujące klasy.")
         else:
@@ -2072,6 +2251,7 @@ dopasowania).
                 options=source_options,
                 default="Klik na mapie",
                 key="fit_start_source",
+                persist_state="page",
                 help=(
                     "Klik na mapie zapamiętuje pinezkę z zakładki Mapa. "
                     "Moja lokalizacja używa środka aktualnego widoku - "
@@ -2089,6 +2269,7 @@ dopasowania).
                 with col_use:
                     if st.button(
                         "Użyj aktualnego środka mapy",
+                        key="fit_use_center",
                         disabled=current_center_point is None,
                         width="stretch",
                         help=(
@@ -2131,6 +2312,7 @@ dopasowania).
                         address_input = st.text_input(
                             "Adres",
                             key="fit_address_input",
+                            persist_state="page",
                             placeholder="np. ul. Marszałkowska 1, Warszawa",
                             disabled=not geocoding_available,
                         )
@@ -2203,7 +2385,8 @@ dopasowania).
                         "widok ręcznie, wróć tutaj i kliknij „Użyj aktualnego środka mapy”."
                     )
                 elif start_source == "Adres":
-                    st.info("Wpisz adres i naciśnij Enter (lub kliknij „Znajdź”).")
+                    if geocoding_available:
+                        st.info("Wpisz adres i naciśnij Enter (lub kliknij „Znajdź”).")
                 else:
                     st.info("Otwórz zakładkę 🗺️ Mapa i kliknij punkt startowy.")
             else:
@@ -2215,10 +2398,14 @@ dopasowania).
                     selected_year=selected_year,
                     export_filter_entries=export_filter_entries,
                     ranking_max_reference=ranking_max_reference,
-                    class_details=df_class_details,
-                    school_details=df_school_details,
-                    threshold_matches=df_threshold_matches,
                     enable_pzo_details=enable_pzo_details,
+                    **(
+                        wczytaj_szczegoly_pzo(
+                            latest_excel_file, selected_year, data_version
+                        )
+                        if enable_pzo_details
+                        else {}
+                    ),
                 )
 
     with tab_viz:
@@ -2229,18 +2416,32 @@ dopasowania).
             default=CHART_DEFAULT_SELECTION,
             format_func=lambda key: CHART_OPTIONS[key],
             key="viz_selected_charts",
+            persist_state="page",
             help="Wybierz wykresy do wygenerowania na podstawie aktualnych filtrów.",
         )
 
+        # Widżet pozostaje w drzewie, by pamiętał wybór po zmianie zakładki.
+        if not tab_viz.open:
+            return
+        if df_filtered_classes.empty:
+            st.info(
+                "Zmień filtry, żeby zobaczyć wykresy. Żadna klasa nie spełnia wszystkich warunków."
+            )
+            return
         if not selected_charts:
             st.info("Wybierz przynajmniej jeden wykres z listy powyżej.")
 
         if "histogram" in selected_charts:
             fig = plots.histogram_threshold_distribution(df_filtered_classes)
             if fig:
-                st.pyplot(fig)
+                pokaz_wykres(fig)
                 st.caption(
-                    "Rozkład minimalnych progów punktowych w klasach. Przerywana linia oznacza średnią wartości."
+                    "Przerywana linia pokazuje średnią z progów klas ogólnodostępnych "
+                    "w skali 0–200 pkt. Pomijamy minima całych szkół i pozostałe typy oddziałów."
+                )
+            else:
+                st.info(
+                    "Brak progów klas ogólnodostępnych w skali 0–200 pkt w tym wyborze."
                 )
 
         if "bar_district" in selected_charts:
@@ -2248,33 +2449,45 @@ dopasowania).
                 df_filtered_classes, df_schools_to_display
             )
             if fig:
-                st.pyplot(fig)
-                st.caption(
-                    "Liczba klas licealnych w poszczególnych dzielnicach. Dłuższy słupek to więcej klas."
-                )
+                pokaz_wykres(fig)
+                st.caption("Liczba pasujących klas w poszczególnych dzielnicach.")
 
         if "scatter_rank" in selected_charts:
             fig = plots.scatter_rank_vs_threshold(df_schools_to_display)
             if fig:
-                st.pyplot(fig)
+                pokaz_wykres(fig)
                 st.caption(
-                    "Zależność pozycji w rankingu od minimalnego progu punktowego. Linia trendu pokazuje ogólną korelację."
+                    "Pozycja w rankingu i historyczne minimum całej szkoły z lat 2025 lub 2024."
+                    if lipiec
+                    else "Pozycja w rankingu i minimum całej szkoły."
+                )
+            else:
+                st.info(
+                    "W tym wyborze żadna szkoła nie ma jednocześnie pozycji w rankingu i minimum punktowego."
                 )
 
         if "cooccurrence" in selected_charts:
             fig = plots.heatmap_subject_cooccurrence(df_filtered_classes)
             if fig:
-                st.pyplot(fig)
+                pokaz_wykres(fig)
                 st.caption(
                     "Im intensywniejszy kolor, tym częściej dane przedmioty występują razem."
                 )
+            else:
+                st.info("Brak danych o rozszerzeniach w wybranych klasach.")
 
         if "bubble_commute" in selected_charts:
             fig = plots.bubble_prog_vs_dojazd(df_schools_to_display)
             if fig:
-                st.pyplot(fig)
+                pokaz_wykres(fig)
                 st.caption(
-                    "Czas dojazdu a próg punktowy szkoły. Wielkość bąbelka zależy od miejsca w rankingu, kolor od dzielnicy."
+                    "Minima dotyczą całych szkół. Czasy dojazdu pochodzą z archiwalnego zestawienia. "
+                    "Zmiana punktu na mapie ich nie przelicza. "
+                    "Wielkość koła zależy od miejsca w rankingu, kolor od dzielnicy."
+                )
+            else:
+                st.info(
+                    "Brak danych do porównania dojazdów z minimami wybranych szkół."
                 )
 
 

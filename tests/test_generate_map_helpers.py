@@ -3,6 +3,7 @@ from pathlib import Path
 import folium
 import pandas as pd
 
+from scripts.visualization import generate_map
 from scripts.visualization.generate_map import (
     add_school_markers_to_map,
     aggregate_filtered_class_data,
@@ -16,6 +17,23 @@ from scripts.visualization.generate_map import (
     get_subjects_from_dataframe,
     select_school_classes_for_year,
 )
+
+
+def test_samodzielna_mapa_uzywa_tylko_rocznika_aplikacji(monkeypatch):
+    """Mapa HTML i Streamlit mają pokazać tę samą ofertę."""
+    odczyty = []
+
+    def odczytaj(plik, rok=None):
+        odczyty.append((plik, rok))
+        return None
+
+    plik = Path("oferta.xlsx")
+    monkeypatch.setattr(generate_map, "get_app_or_latest_xls_file", lambda _: plik)
+    monkeypatch.setattr(generate_map, "get_default_year", lambda _: 2026)
+    monkeypatch.setattr(generate_map, "load_school_data", odczytaj)
+    monkeypatch.setattr(generate_map, "load_classes_data", odczytaj)
+    generate_map.main()
+    assert odczyty == [(plik, 2026), (plik, 2026)]
 
 
 def test_get_default_year_prefers_official_offer_year(monkeypatch):
