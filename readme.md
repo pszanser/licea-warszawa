@@ -232,6 +232,7 @@ Zaawansowana aplikacja webowa z:
 *   **Rozbudowanym panelem filtrów:** typ szkoły, ranking, nazwy, typy oddziałów, przedmioty rozszerzone, języki obce i progi punktowe
 *   **Przyciskiem resetowania** wszystkich filtrów oraz stanu zakładki "Moje dopasowanie"
 *   **Czterema zakładkami** „Mapa”, „Porównaj”, „Moje dopasowanie” i „Wizualizacje”.
+*   **Zapytaj AI** w zakładce „Porównaj” przygotowuje tekst do wklejenia w czacie. Dla klientów obsługujących MCP ten sam proces Streamlit udostępnia pięć narzędzi tylko do odczytu. Zobacz [instrukcję dla rodzica i opis połączenia MCP](docs/asystent.md).
 *   **Personalizowanym dopasowaniem (FitScore)** według rankingu, różnicy względem minimum oraz odległości w linii prostej. W lipcowych wynikach 805 klas ma porównywalną punktację. Przy dodatniej wadze punktów grupy bez wyniku lub z innymi zasadami trafiają do sekcji „Warto sprawdzić”. Waga równa zero pozwala porównać wszystkie klasy według pozostałych kryteriów. Brak rankingu przy dodatniej wadze oznacza zero punktów w tej składowej.
 *   **Punktem startowym do porównań:** klik na mapie zapamiętuje pinezkę, środek widoku pozwala szybko użyć aktualnego kadru mapy, a adres można zgeokodować przez Google Maps API
 *   **Linkami do rzeczywistego dojazdu:** popupy szkół i wyniki dopasowania mogą otworzyć gotową trasę komunikacją miejską z wybranego punktu startowego

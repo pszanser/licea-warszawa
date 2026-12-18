@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from scripts.asystent.porownanie import pytanie_do_asystenta
 from scripts.data_processing.wyniki_2026 import ZRODLO_WYNIKOW
 from scripts.visualization.porownanie import (
     LIMIT_KLAS,
@@ -177,6 +178,22 @@ def pokaz_porownanie(
                 language=None,
                 wrap_lines=True,
             )
+        with st.popover("Zapytaj AI", icon=":material/chat:"):
+            st.write(
+                "Skopiuj pytanie ikoną w prawym górnym rogu tekstu. "
+                "Wklej je do swojego czatu, np. ChatGPT lub Claude."
+            )
+            st.caption(
+                "Pytanie zawiera publiczne dane klas i link. Aplikacja sama niczego "
+                "nie wysyła do AI. Pomiń nazwisko, adres i dokumenty ucznia."
+            )
+            with st.container(key="pytanie_dla_ai"):
+                st.code(
+                    pytanie_do_asystenta(tabela),
+                    language=None,
+                    wrap_lines=True,
+                    height=250,
+                )
         st.download_button(
             "Pobierz Excel",
             data=partial(eksport_excel, arkusze_porownania(tabela)),

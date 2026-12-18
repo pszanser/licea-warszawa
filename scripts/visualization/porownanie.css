@@ -1,3 +1,9 @@
+/* Na telefonie przycisk kopiowania nie może wymagać najechania myszą. */
+.st-key-pytanie_dla_ai .stCode > div:has([data-testid="stElementToolbarButton"]) {
+    visibility: visible;
+    opacity: 1;
+}
+.st-key-pytanie_dla_ai .stCode pre { padding-right: 2.8rem; }
 .porownanie {
     --etykieta: 9.5rem;
     --kolumna: 13.5rem;

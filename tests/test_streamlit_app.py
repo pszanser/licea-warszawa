@@ -192,6 +192,9 @@ def test_link_porownania_filtry_roczniki_i_reset(monkeypatch):
     assert app.session_state["active_view"] == "⚖️ Porównaj"
     assert app.multiselect(key="wybor_klas_2026").value == ["53591", "54175", "53614"]
     assert app.code[0].value == "?rok=2026&klasa=53591&klasa=54175&klasa=53614"
+    pytanie = app.code[1].value
+    assert app.code[0].value in pytanie and "20.07.2026" in pytanie
+    assert "nie-udostepniaj" not in pytanie and "punkty=167" not in pytanie
     assert set(app.query_params) == {"rok", "klasa"}
     html = app.get("html")[0].proto.body
     for napis in (
@@ -236,6 +239,9 @@ def test_bezposredni_link_archiwalny_otwiera_wlasciwy_rocznik(monkeypatch):
     assert app.selectbox(key="selected_year").value == 2025
     assert app.session_state["active_view"] == "⚖️ Porównaj"
     assert app.multiselect(key="wybor_klas_2025").value == ["va213b4daad41799c"]
+    pytanie = app.code[1].value
+    assert "Vulcan 2025" in pytanie and "lipiec 2025" in pytanie
+    assert "Min. 2026" not in pytanie and "Lelewela" in pytanie
     html = app.get("html")[0].proto.body
     assert "Lelewela" in html and "155,00" in html and "Min. 2026" not in html
     assert not app.warning
