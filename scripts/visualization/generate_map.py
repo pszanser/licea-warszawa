@@ -17,8 +17,22 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from scripts.pipeline import extract_class_type
+from scripts.config.constants import ALL_SUBJECTS
+from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
+from scripts.data_processing.wyniki_2026 import (
+    DATA_WYNIKOW,
+    ZWYKLA_SKALA,
+    uzupelnij_kolumny_progow,
+    z_wynikami,
+)
+from scripts.pipeline import (
+    ascii_key,
+    extract_class_type,
+    normalize_address,
+    wybierz_po_nazwie,
+)
 from scripts.pipeline import language_options_for_row
+from scripts.visualization.tabele import klucz_szkoly, punkty, rok_oferty
 
 RESULTS_DIR = ROOT / "results"
 APP_DATA_FILE = RESULTS_DIR / "app" / "licea_warszawa.xlsx"
@@ -82,19 +96,12 @@ def get_default_year(excel_path: Path, available_years: list[int] | None = None)
     years = available_years or get_available_years(excel_path)
     if not years:
         return 2025
+    if len(years) == 1:
+        return years[0]
 
     try:
         metadata = pd.read_excel(excel_path, sheet_name="metadata")
-        if {"year", "data_status"}.issubset(metadata.columns):
-            preferred_statuses = ["official_offer", "full"]
-            for status in preferred_statuses:
-                preferred_years = metadata[metadata["data_status"].eq(status)][
-                    "year"
-                ].dropna()
-                preferred_years = [int(year) for year in preferred_years.unique()]
-                preferred_years = [year for year in preferred_years if year in years]
-                if preferred_years:
-                    return max(preferred_years)
+        return rok_oferty(metadata, years) or max(years)
     except Exception as exc:
         logger.exception(
             "Nie udało się odczytać arkusza metadata z %s; "
@@ -356,6 +363,22 @@ def threshold_range_display(df_classes: pd.DataFrame) -> str:
     return min_value if min_value == max_value else f"{min_value}-{max_value}"
 
 
+def posortuj_oferte(klasy: pd.DataFrame) -> pd.DataFrame:
+    """Jedna kolejność dla tabeli i wyboru wiersza. Nie porządkuje razem różnych skal."""
+    if klasy.empty:
+        return klasy.copy()
+    if "Minimum2026" in klasy:
+        return klasy.sort_values("OddzialNazwa", kind="stable")
+    prog = pd.to_numeric(klasy.get("Prog_min_klasa"), errors="coerce")
+    return (
+        klasy.assign(_prog=prog)
+        .sort_values(
+            ["_prog", "OddzialNazwa"], ascending=[False, True], na_position="last"
+        )
+        .drop(columns="_prog")
+    )
+
+
 def build_offer_2026_display_table(df_classes: pd.DataFrame) -> pd.DataFrame:
     """Buduje tabelę aktualnej oferty 2026 do panelu szkoły."""
     columns = [
@@ -366,29 +389,35 @@ def build_offer_2026_display_table(df_classes: pd.DataFrame) -> pd.DataFrame:
         "Próg ref. 2025",
         "Pewność",
     ]
+    lipiec = "Minimum2026" in df_classes
+    if lipiec:
+        columns = [
+            "Klasa",
+            "Min. 2026",
+            "Mediana 2026",
+            "Maks. 2026",
+            "Zasady",
+            *columns[1:4],
+            "Poz. miasta",
+        ]
     if df_classes.empty:
         return pd.DataFrame(columns=columns)
 
-    classes = df_classes.copy()
-    if "Prog_min_klasa" in classes.columns:
-        classes["_sort_threshold"] = pd.to_numeric(
-            classes["Prog_min_klasa"], errors="coerce"
-        )
-    else:
-        classes["_sort_threshold"] = pd.NA
-    classes = classes.sort_values(
-        ["_sort_threshold", "OddzialNazwa"],
-        ascending=[False, True],
-        na_position="last",
-    )
+    classes = posortuj_oferte(df_classes)
 
     rows = []
     for _, row in classes.iterrows():
         rows.append(
             {
                 "Klasa": display_cell(row.get("OddzialNazwa")),
+                "Min. 2026": punkty(row.get("Minimum2026")),
+                "Mediana 2026": punkty(row.get("Mediana2026")),
+                "Maks. 2026": punkty(row.get("Maksimum2026")),
+                "Zasady": row.get("Punktacja2026"),
+                "Poz. miasta": row.get("Lp"),
                 "Rozszerzenia / zawód": profile_or_job_display(row),
-                "Języki": display_cell(row.get("JezykiObce")),
+                "Języki": display_cell(row.get("JezykiObceIkonyOpis"), "")
+                or display_cell(row.get("JezykiObce")),
                 "Miejsca": format_points_display(row.get("LiczbaMiejsc")),
                 "Próg ref. 2025": format_points_display(row.get("Prog_min_klasa")),
                 "Pewność": threshold_certainty_display(row.get("ProgUsedLevel")),
@@ -449,6 +478,80 @@ def load_quality(excel_path: Path, year: int | None = None) -> pd.DataFrame:
     return quality
 
 
+def uzgodnij_historie_szkol(dane: pd.DataFrame) -> pd.DataFrame:
+    """Rozdziela kolizje w majowej migawce bez zmieniania pliku ani rocznika 2025.
+
+    Odniesienie zmieniamy tylko przy jednoznacznym potwierdzeniu dawnej
+    nazwy, adresu i typu. Nie przenosimy historycznego wyniku innej klasy.
+    """
+    wymagane = {
+        "year",
+        "source_school_id",
+        "SzkolaIdentyfikator",
+        "NazwaSzkoly",
+        "AdresSzkoly",
+        "TypSzkoly",
+    }
+    if not wymagane.issubset(dane):
+        return dane
+    oferta = dane.loc[dane["year"].eq(2026)].drop_duplicates("source_school_id")
+    kolizje = oferta[oferta["SzkolaIdentyfikator"].duplicated(keep=False)]
+    if kolizje.empty:
+        return dane
+    stare = dane.loc[dane["year"].eq(2025)].drop_duplicates("source_school_id").copy()
+    stare["name_key"] = stare["NazwaSzkoly"].map(ascii_key)
+    stare["adres"] = stare["AdresSzkoly"].map(normalize_address)
+    wynik = dane.copy()
+    for szkola in kolizje.itertuples():
+        kandydaci = stare[
+            stare["adres"].eq(normalize_address(szkola.AdresSzkoly))
+            & stare["TypSzkoly"].eq(szkola.TypSzkoly)
+        ]
+        para = wybierz_po_nazwie(kandydaci, ascii_key(szkola.NazwaSzkoly))
+        if len(kandydaci) < 2 or len(para) != 1:
+            continue
+        stara = para.iloc[0]
+        if szkola.SzkolaIdentyfikator == stara["SzkolaIdentyfikator"]:
+            continue
+        maska = wynik["year"].eq(2026) & wynik["source_school_id"].eq(
+            szkola.source_school_id
+        )
+        if (
+            "Prog_min_klasa" in wynik
+            and wynik.loc[maska, "Prog_min_klasa"].notna().any()
+        ):
+            continue
+        for pole in (
+            "SzkolaIdentyfikator",
+            "Prog_min_szkola",
+            "Prog_max_szkola",
+            "Prog_szkola_threshold_year",
+            "Prog_szkola_threshold_kind",
+            "Prog_szkola_threshold_label",
+            "Progi_historyczne_szkola",
+            "Progi_historyczne_lata",
+        ):
+            if pole in wynik:
+                wynik.loc[maska, pole] = stara[pole]
+        wynik.loc[maska, "PzoSchoolMatchStatus"] = "verified_name_address"
+        wynik.loc[maska, "PzoSchoolMatchScore"] = float("nan")
+        # Kandydaci w majowym pliku należeli do innej szkoły przy tym adresie.
+        if "ProgCandidatesCount" in wynik:
+            wynik.loc[maska, "ProgCandidatesCount"] = 0
+        if "ProgCandidatesSummary" in wynik:
+            wynik.loc[maska, "ProgCandidatesSummary"] = ""
+    return wynik
+
+
+def wybierz_rocznik_z_historia(dane: pd.DataFrame, rok: int | None) -> pd.DataFrame:
+    """Uzgadnia tożsamość szkoły przed odcięciem danych poprzedniego rocznika."""
+    if rok == 2026:
+        dane = uzgodnij_historie_szkol(dane)
+    if rok is not None and "year" in dane:
+        return dane.loc[dane["year"].eq(rok)].copy()
+    return dane
+
+
 def load_school_data(excel_path: Path, year: int | None = None) -> pd.DataFrame | None:
     """
     Wczytuje dane szkół z arkusza 'szkoly' w podanym pliku Excel.
@@ -456,9 +559,9 @@ def load_school_data(excel_path: Path, year: int | None = None) -> pd.DataFrame 
     """
     try:
         sheet = _sheet_name(excel_path, "schools", "szkoly")
-        df = pd.read_excel(excel_path, sheet_name=sheet)
-        if year is not None and "year" in df.columns:
-            df = df[df["year"] == year].copy()
+        df = wybierz_rocznik_z_historia(
+            pd.read_excel(excel_path, sheet_name=sheet), year
+        )
 
         required_cols = [
             "SzkolaLat",
@@ -503,11 +606,13 @@ def load_classes_data(excel_path: Path, year: int | None = None) -> pd.DataFrame
     """
     try:
         sheet = _sheet_name(excel_path, "classes", "klasy")
-        df = pd.read_excel(excel_path, sheet_name=sheet)
-        if year is not None and "year" in df.columns:
-            df = df[df["year"] == year].copy()
+        df = wybierz_rocznik_z_historia(
+            pd.read_excel(excel_path, sheet_name=sheet), year
+        )
+        df = uzupelnij_kolumny_progow(df)
         if "TypOddzialu" not in df.columns and "OddzialNazwa" in df.columns:
             df["TypOddzialu"] = df["OddzialNazwa"].apply(extract_class_type)
+        uzupelnij_rozszerzenia(df)
         return df
     except Exception as e:
         print(f"Błąd podczas wczytywania arkusza 'klasy': {e}")
@@ -531,52 +636,12 @@ def format_ranking_history_for_display(history_value: Any) -> str:
 
 def get_subjects_from_dataframe(df: pd.DataFrame) -> list[str]:
     """Wyciąga listę przedmiotów rozszerzonych z kolumn DataFrame"""
-    potential_subjects = [
-        col
-        for col in df.columns
-        if col
-        not in [
-            "SzkolaIdentyfikator",
-            "OddzialIdentyfikator",
-            "OddzialNazwa",
-            "UrlGrupy",
-            "Prog_min_klasa",
-            "Prog_min_szkola",
-            "Prog_max_szkola",
-            "RankingPoz",
-            "RankingPozTekst",
-            "RankingPozRokuDanych",
-            "RankingPozTekstRokuDanych",
-            "RankingPozNajnowszy",
-            "RankingPozTekstNajnowszy",
-            "RankingRok",
-            "Ranking_historyczny_szkola",
-            "Ranking_lata",
-            "TypOddzialu",
-            "year",
-            "admission_year",
-            "school_year",
-            "data_status",
-            "status_label",
-            "threshold_mode",
-            "threshold_label",
-            "threshold_years",
-            "threshold_year",
-            "threshold_kind",
-            "Prog_szkola_threshold_year",
-            "Prog_szkola_threshold_kind",
-            "Prog_szkola_threshold_label",
-            "Progi_historyczne_szkola",
-            "Progi_historyczne_lata",
-        ]
-    ]
-    subject_cols = []
-    for col in potential_subjects:
-        values = pd.to_numeric(df[col], errors="coerce")
-        non_null_values = set(values.dropna().unique())
-        if non_null_values.issubset({0, 1}) and values.fillna(0).sum() > 0:
-            subject_cols.append(col)
-    return sorted(subject_cols)
+    # Flagi techniczne (np. InnyTypOddzialu) też przyjmują 0/1.
+    return sorted(
+        nazwa
+        for nazwa in ALL_SUBJECTS
+        if nazwa in df and pd.to_numeric(df[nazwa], errors="coerce").eq(1).any()
+    )
 
 
 def split_semicolon_values(value: Any) -> set[str]:
@@ -639,6 +704,13 @@ def language_filter_matches(
     return False
 
 
+def prog_filtra_punktow(klasy: pd.DataFrame) -> tuple[str, str]:
+    """Zwraca kolumnę i podpis tego samego minimum dla filtra i legendy mapy."""
+    if "Minimum2026" in klasy:
+        return "Minimum2026", f"minimum klasy ({DATA_WYNIKOW})"
+    return "Prog_min_szkola", "minimum szkoły"
+
+
 def apply_filters_to_classes(
     df_classes_raw: pd.DataFrame,
     wanted_subjects: list[str] | None,
@@ -684,28 +756,15 @@ def apply_filters_to_classes(
                 "Kolumna 'RankingPoz' nie znaleziona w danych do filtrowania rankingu."
             )
 
-    if min_class_points is not None:
-        if "Prog_min_szkola" in df_filtered.columns:
-            df_filtered = df_filtered[
-                df_filtered["Prog_min_szkola"] >= min_class_points
-            ]
+    if min_class_points is not None or max_class_points is not None:
+        prog, _ = prog_filtra_punktow(df_filtered)
+        if prog not in df_filtered:
+            report_warning_callback(f"Brak kolumny {prog} do filtrowania punktów.")
         else:
-            report_warning_callback(
-                "Kolumna 'Prog_min_szkola' nie znaleziona w danych do filtrowania progu min."
-            )
-
-    if max_class_points is not None:
-        if (
-            "Prog_min_szkola" in df_filtered.columns
-        ):  # Filtrujemy na podstawie progu minimalnego klasy
-            df_filtered = df_filtered[
-                df_filtered["Prog_min_szkola"] <= max_class_points
-            ]
-        else:
-            report_warning_callback(
-                "Kolumna 'Prog_min_szkola' nie znaleziona w danych do filtrowania progu max."
-            )
-
+            if min_class_points is not None:
+                df_filtered = df_filtered[df_filtered[prog].ge(min_class_points)]
+            if max_class_points is not None:
+                df_filtered = df_filtered[df_filtered[prog].le(max_class_points)]
     if allowed_class_types:
         if "TypOddzialu" in df_filtered.columns:
             df_filtered = df_filtered[
@@ -747,78 +806,38 @@ def aggregate_filtered_class_data(
     """
     Agreguje dane po filtrowaniu klas, przygotowując dane do wyświetlenia na mapie.
     """
-    if df_filtered_classes.empty and any_filters_applied:
-        # print("Żadne klasy nie spełniają podanych kryteriów filtrowania.")
-        df_schools_to_display = pd.DataFrame(columns=df_schools_raw.columns)
-        count_filtered_classes: dict[str, int] = {}
-        detailed_filtered_classes_info: dict[str, list[dict[str, object]]] = {}
-        school_summary_from_filtered: dict[str, dict[str, object]] = {}
-    elif df_filtered_classes.empty:  # No filters applied, but no classes data
-        # print("Brak klas w danych wejściowych.")
-        df_schools_to_display = pd.DataFrame(columns=df_schools_raw.columns)
-        count_filtered_classes = {}
-        detailed_filtered_classes_info = {}
-        school_summary_from_filtered = {}
-    else:
-        schools_with_matching_classes_ids = df_filtered_classes[
-            "SzkolaIdentyfikator"
-        ].unique()
-        df_schools_to_display = df_schools_raw[
-            df_schools_raw["SzkolaIdentyfikator"].isin(
-                schools_with_matching_classes_ids
-            )
-        ].copy()
+    if df_filtered_classes.empty:
+        return df_schools_raw.iloc[:0].copy(), {}, {}, {}
 
-        count_filtered_classes = (
-            df_filtered_classes.groupby("SzkolaIdentyfikator").size().to_dict()
-        )
-
-        detailed_filtered_classes_info = {}
-        for szk_id, group in df_filtered_classes.groupby("SzkolaIdentyfikator"):
-            details = []
-            for _, class_row in group.iterrows():
-                details.append(
-                    {
-                        "nazwa": class_row.get("OddzialNazwa"),
-                        "url": class_row.get("UrlGrupy"),
-                        "min_pkt_klasy": class_row.get("Prog_min_klasa"),
-                        "threshold_year": class_row.get("threshold_year"),
-                    }
-                )
-            detailed_filtered_classes_info[szk_id] = details
-
-        school_summary_from_filtered = {}
-        # Ensure all expected columns for aggregation are present
-        required_agg_cols = [
-            "SzkolaIdentyfikator",
-            "Prog_min_szkola",
-            "Prog_max_szkola",
-            "RankingPoz",
-        ]
-        if all(col in df_filtered_classes.columns for col in required_agg_cols):
-            agg_dict = {
-                "Prog_min_szkola": "min",  # Min próg szkoły z pasujących klas
-                "Prog_max_szkola": "max",  # Max próg szkoły (faktycznie klasy) z pasujących klas
-                "RankingPoz": "first",  # Ranking szkoły (jest taki sam dla wszystkich jej klas)
+    klucz = klucz_szkoly(df_filtered_classes, df_schools_raw)
+    grupy = df_filtered_classes.groupby(klucz)
+    count_filtered_classes = grupy.size().to_dict()
+    df_schools_to_display = df_schools_raw[
+        df_schools_raw[klucz].isin(count_filtered_classes)
+    ].copy()
+    lipiec = "Minimum2026" in df_filtered_classes
+    detailed_filtered_classes_info = {}
+    for szk_id, grupa in grupy:
+        detailed_filtered_classes_info[szk_id] = [
+            {
+                "nazwa": klasa.get("OddzialNazwa"),
+                "url": klasa.get("UrlGrupy"),
+                "min_pkt_klasy": klasa.get(
+                    "Minimum2026" if lipiec else "Prog_min_klasa"
+                ),
+                "threshold_year": 2026 if lipiec else klasa.get("threshold_year"),
+                "zasady": klasa.get("Punktacja2026"),
             }
-            if "RankingRok" in df_filtered_classes.columns:
-                agg_dict["RankingRok"] = "first"
-            # Drop rows where any of the aggregation keys might be NaN before grouping
-            # to avoid issues with groupby if these columns are not fully populated
-            # However, typically SzkolaIdentyfikator should always be present.
-            # For Prog_min_szkola, Prog_max_szkola, RankingPoz, they might be NaN for some classes.
-            # The aggregation functions (min, max, first) handle NaNs appropriately by default.
-
-            grouped_for_summary = df_filtered_classes.groupby(
-                "SzkolaIdentyfikator"
-            ).agg(agg_dict)
-            school_summary_from_filtered = grouped_for_summary.to_dict("index")
-        else:
-            # print("Ostrzeżenie: Brak wszystkich wymaganych kolumn do agregacji podsumowania szkoły z przefiltrowanych klas.")
-            # This will result in school_summary_from_filtered remaining empty or partially filled if some columns were present.
-            # Fallback can be to use original school data if filtered summary is not possible.
-            pass
-
+            for klasa in grupa.to_dict("records")
+        ]
+    agregacje = {
+        "Prog_min_szkola": "min",
+        "Prog_max_szkola": "max",
+        "RankingPoz": "first",
+        "RankingRok": "first",
+    }
+    pola = {k: v for k, v in agregacje.items() if k in df_filtered_classes}
+    school_summary_from_filtered = grupy.agg(pola).to_dict("index") if pola else {}
     return (
         df_schools_to_display,
         count_filtered_classes,
@@ -862,8 +881,12 @@ def add_school_markers_to_map(
         district = _safe_popup_text(row.get("Dzielnica"))
         address = _safe_popup_text(row.get("AdresSzkoly"))
         tooltip_text = f"{school_name} ({district})" if district else school_name
-        szk_id = row.get("SzkolaIdentyfikator")
-        source_school_id = row.get("source_school_id", szk_id)
+        source_school_id = _row_school_id(row)
+        szk_id = (
+            source_school_id
+            if source_school_id in class_count_per_school
+            else row.get("SzkolaIdentyfikator")
+        )
         destination = (
             f"{_format_map_coordinate(school_lat)},"
             f"{_format_map_coordinate(school_lon)}"
@@ -926,8 +949,14 @@ def add_school_markers_to_map(
                     f"{_safe_popup_text(display_ranking)}<br>"
                 )
 
+        matching_classes_details = filtered_class_details_per_school.get(szk_id, [])
+        lipiec = bool(
+            matching_classes_details and matching_classes_details[0].get("zasady")
+        )
         historical_thresholds = row.get("Progi_historyczne_szkola")
-        if pd.notna(historical_thresholds) and str(historical_thresholds).strip():
+        if lipiec:
+            popup_html += "<b>Minima zakwalifikowanych · 20.07.2026</b><br>"
+        elif pd.notna(historical_thresholds) and str(historical_thresholds).strip():
             history_html = "<br>".join(
                 _safe_popup_text(value)
                 for value in str(historical_thresholds).split("; ")
@@ -960,7 +989,6 @@ def add_school_markers_to_map(
         if show_details_hint:
             popup_html += "Szczegóły szkoły i klas są pod mapą.<br>"
 
-        matching_classes_details = filtered_class_details_per_school.get(szk_id, [])
         if matching_classes_details:
             popup_html += "<u>Pasujące klasy:</u><br>"
             for class_detail in matching_classes_details:
@@ -979,7 +1007,14 @@ def add_school_markers_to_map(
                 else:
                     line += safe_class_name
 
-                if class_min_pkt is not None and pd.notna(class_min_pkt):
+                if lipiec:
+                    if pd.isna(class_min_pkt):
+                        line += " · brak wyniku"
+                    else:
+                        line += f" · <b>{punkty(class_min_pkt)} pkt</b>"
+                        if class_detail.get("zasady") != ZWYKLA_SKALA:
+                            line += " · " + _safe_popup_text(class_detail.get("zasady"))
+                elif class_min_pkt is not None and pd.notna(class_min_pkt):
                     class_min_pkt_float = float(class_min_pkt)
                     formatted_min_pkt = format_points_display(class_min_pkt_float)
                     threshold_year = class_detail.get("threshold_year")
@@ -1089,6 +1124,7 @@ def create_schools_map(
 
 
 def main():
+    """Generuje samodzielną mapę HTML dla domyślnego rocznika aplikacji."""
     print("Rozpoczynam generowanie mapy szkół...")
 
     # --- Definicje filtrów (mogą być modyfikowane lub ustawione na None/puste listy) ---
@@ -1105,8 +1141,10 @@ def main():
         print("Nie można wygenerować mapy bez pliku danych.")
         return
 
-    df_schools_raw = load_school_data(latest_excel_file)
-    df_classes_raw = load_classes_data(latest_excel_file)
+    rok = get_default_year(latest_excel_file)
+    print(f"Rok oferty na mapie: {rok}")
+    df_schools_raw = load_school_data(latest_excel_file, rok)
+    df_classes_raw = load_classes_data(latest_excel_file, rok)
 
     if df_schools_raw is None or df_classes_raw is None:
         print(
@@ -1115,7 +1153,7 @@ def main():
         return
 
     df_filtered_classes = apply_filters_to_classes(
-        df_classes_raw,
+        z_wynikami(df_classes_raw, rok),
         wanted_subjects,
         avoided_subjects,
         max_ranking_poz,
@@ -1179,14 +1217,11 @@ def main():
             )
         if max_ranking_poz is not None:
             filters_info_html_str += f"Ranking TOP: {max_ranking_poz}<br>"
+        _, podpis = prog_filtra_punktow(df_filtered_classes)
         if min_class_points is not None:
-            filters_info_html_str += (
-                f"Minimalny próg punktowy klasy: {min_class_points}<br>"
-            )
+            filters_info_html_str += f"Dolna granica {podpis}: {min_class_points}<br>"
         if max_class_points is not None:
-            filters_info_html_str += (
-                f"Maksymalny próg punktowy klasy: {max_class_points}<br>"
-            )
+            filters_info_html_str += f"Górna granica {podpis}: {max_class_points}<br>"
     else:
         map_output_file = RESULTS_DIR / MAP_OUTPUT_FILENAME
         filters_info_html_str = "Brak aktywnych filtrów.<br>"

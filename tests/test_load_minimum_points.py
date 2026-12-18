@@ -1,4 +1,6 @@
 import pandas as pd
+import pytest
+
 from scripts.data_processing.load_minimum_points import load_min_points
 
 
@@ -21,7 +23,7 @@ def test_load_min_points(monkeypatch):
         """
         assert args[0] == "test_path.xlsx"
         if kwargs.get("header") is None:
-            return pd.DataFrame([["opis"], ["opis"], list(mock_excel_data.columns)])
+            return pd.DataFrame([["opis"] * 3] * 2 + [list(mock_excel_data.columns)])
         assert kwargs.get("header") == 2
         return mock_excel_data
 
@@ -68,3 +70,34 @@ def test_load_min_points_new_2025_layout(monkeypatch):
     assert result["Prog_min_klasa"].tolist() == [151.25]
     assert result["SymbolOddzialu"].tolist() == ["1A"]
     assert result["admission_year"].tolist() == [2025]
+
+
+def test_arkusz_2026_z_dodatkowym_opisem_i_laureatem(tmp_path):
+    plik = tmp_path / "wyniki.xlsx"
+    dane = pd.DataFrame(
+        {
+            "Lp": [12],
+            "Nazwa szkoły": ["LO"],
+            "Nazwa oddziału / grupy rekrutacyjnej": ["1A"],
+            "Typ oddziału": ["sportowy"],
+            "Min. liczba punktów\n": [212.45],
+            "Max. liczba punktów\n": ["Laureat"],
+            "Mediana punktów\n": [218.2],
+        }
+    )
+    dane.to_excel(plik, index=False, startrow=3, engine="openpyxl")
+    wynik = load_min_points(plik, 2026).iloc[0]
+    assert wynik["Lp"] == 12
+    assert wynik["TypOddzialuZrodlo"] == "sportowy"
+    assert wynik["Prog_min_klasa"] == 212.45
+    assert wynik["Prog_max_klasa"] == "Laureat"
+    assert wynik["Mediana_klasa"] == 218.2
+    assert wynik["admission_year"] == 2026
+
+
+@pytest.mark.parametrize("kolumna", ["Nazwa szkoły", "Inne dane"])
+def test_bledny_arkusz_nie_daje_pustej_tabeli(tmp_path, kolumna):
+    plik = tmp_path / "inne.xlsx"
+    pd.DataFrame({kolumna: ["LO"]}).to_excel(plik, index=False, engine="openpyxl")
+    with pytest.raises(ValueError, match="progów"):
+        load_min_points(plik, 2026)

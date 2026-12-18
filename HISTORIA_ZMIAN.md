@@ -2,6 +2,28 @@
 
 Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 
+## 2026-12-18 - Lipcowe wyniki i porównanie klas
+
+- **Porównaj** do pięciu klas z jednego rocznika. Zobacz obok siebie rozszerzenia,
+  języki, miejsca, punktowane przedmioty i dojazd. Udostępnij link lub pobierz
+  Excel bez adresu i punktów ucznia.
+- Po zmianie listy lub kolejności klas zaznaczenie w tabeli znika. Działa to
+  także przy powtarzających się wpisach w archiwalnym pliku z 2025 r.
+  Klasy dodane do porównania pozostają widoczne nawet przy pustych wynikach wyszukiwania.
+- Na karcie klasy 2026 znajdziesz minimum, medianę i maksimum punktów
+  [zakwalifikowanych 20 lipca](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
+  To etap przed potwierdzeniem woli przyjęcia.
+- **Wyniki miasta** pokazują wszystkie 966 pozycji. 963 z nich odpowiadają grupom
+  z kwietniowej oferty. Przy 55 grupach bez pary widnieje informacja o braku wyniku.
+- **Moje dopasowanie** w roczniku 2026 porównuje punkty z lipcowym minimum
+  klasy w zwykłej skali. Pozostałe klasy są w sekcji **Warto sprawdzić**.
+  W zestawieniu szkół i w Excelu widać osobno, ile klas spełnia filtry i ile
+  otrzymało ocenę.
+- Rozdzieliliśmy klasy szkół przy Szczęśliwickiej 56. Każda ma własne wyniki i historię.
+- Można wyszukać klasy z WOS-em. Historia i historia sztuki mają osobne filtry.
+- Wykresy rozróżniają archiwalne czasy dojazdu i odległość od punktu na mapie.
+- Na telefonie łatwiej dotrzeć do mapy. Przewodnik otwiera się w bocznym panelu.
+
 ## 2026-05-01 - Filtry języków obcych
 
 ### Nowe

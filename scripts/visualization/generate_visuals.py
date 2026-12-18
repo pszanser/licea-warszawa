@@ -4,15 +4,21 @@ import argparse
 from pathlib import Path
 import os
 import pandas as pd
-import numpy as np
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import sys
 
-# Import funkcji generujących wykresy
-from plots import (
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts.config.constants import ALL_SUBJECTS as SUBJECTS
+from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
+from scripts.data_processing.wyniki_2026 import z_wynikami
+from scripts.visualization.generate_map import wybierz_rocznik_z_historia
+from scripts.visualization.tabele import rok_oferty
+from scripts.visualization.plots import (
     heat_pairs,
     lollipop_diff_top30,
     heatmap_profiles_by_district,
@@ -29,10 +35,6 @@ from plots import (
     scatter_hidden_gems,
 )
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config.constants import ALL_SUBJECTS as SUBJECTS
-
-ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
 APP_DATA_FILE = RESULTS / "app" / "licea_warszawa.xlsx"
 LEGACY_PATTERN = "LO_Warszawa_2025_*.xlsx"
@@ -64,17 +66,10 @@ def get_input_xls() -> Path:
 
 
 def select_default_year(excel_file_handle: pd.ExcelFile) -> int | None:
+    """Wybiera rocznik zgodnie z mapą, bez wymogu metadanych w starszych plikach."""
     if "metadata" not in excel_file_handle.sheet_names:
         return None
-    metadata = pd.read_excel(excel_file_handle, "metadata")
-    if "year" not in metadata.columns:
-        return None
-    if "data_status" in metadata.columns:
-        full_years = metadata[metadata["data_status"].eq("full")]["year"].dropna()
-        if not full_years.empty:
-            return int(full_years.max())
-    years = metadata["year"].dropna()
-    return int(years.max()) if not years.empty else None
+    return rok_oferty(pd.read_excel(excel_file_handle, "metadata"))
 
 
 def load_excel_data(xls_path: Path, year: int | None = None):
@@ -85,21 +80,21 @@ def load_excel_data(xls_path: Path, year: int | None = None):
         "schools" if "schools" in excel_file_handle.sheet_names else "szkoly"
     )
 
-    df_klasy = pd.read_excel(excel_file_handle, classes_sheet)
-    if selected_year is not None and "year" in df_klasy.columns:
-        df_klasy = df_klasy[df_klasy["year"].eq(selected_year)].copy()
+    df_klasy = wybierz_rocznik_z_historia(
+        pd.read_excel(excel_file_handle, classes_sheet), selected_year
+    )
     df_klasy["RankingPoz"] = pd.to_numeric(df_klasy["RankingPoz"], errors="coerce")
     try:
-        df_szkoly = pd.read_excel(excel_file_handle, schools_sheet)
-        if selected_year is not None and "year" in df_szkoly.columns:
-            df_szkoly = df_szkoly[df_szkoly["year"].eq(selected_year)].copy()
+        df_szkoly = wybierz_rocznik_z_historia(
+            pd.read_excel(excel_file_handle, schools_sheet), selected_year
+        )
     except Exception as e:
         print(
             f"Ostrzeżenie: Nie udało się wczytać arkusza szkół z pliku {xls_path}. {e}"
         )
         print("Heatmapy zależne od danych szkół mogą nie zostać wygenerowane.")
         df_szkoly = None
-    return df_klasy, df_szkoly, selected_year
+    return z_wynikami(df_klasy, selected_year), df_szkoly, selected_year
 
 
 def ensure_subject_columns(df: pd.DataFrame):
@@ -111,19 +106,8 @@ def ensure_subject_columns(df: pd.DataFrame):
 
 
 def add_profile_column(df: pd.DataFrame):
-    if "Profil" in df.columns:
-        return
-
-    subj_cols = [s for s in SUBJECTS if s in df.columns]
-    codes = pd.Index(subj_cols).str.slice(0, 3)
-    df["Profil"] = (
-        df[subj_cols]
-        .astype(int)
-        .dot(np.eye(len(subj_cols), dtype=int))
-        .astype(bool)
-        .dot(codes + "-")
-        .str.rstrip("-")
-    )
+    """Odtwarza profil PZO również dla starszej wersji arkusza klas."""
+    uzupelnij_rozszerzenia(df)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -145,8 +129,8 @@ def main(argv: list[str] | None = None):
         if selected_year is not None:
             print(f"Rok danych wizualizacji: {selected_year}")
 
-        ensure_subject_columns(df_klasy)
         add_profile_column(df_klasy)
+        ensure_subject_columns(df_klasy)
 
         for tag, filt in [
             ("all", None),

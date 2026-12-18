@@ -2,6 +2,7 @@
 
 from itertools import combinations
 from pathlib import Path
+from textwrap import fill
 from typing import Optional
 
 import matplotlib.pyplot as plt
@@ -21,6 +22,7 @@ from config.constants import (
     WARSAW_CENTER_LAT,
     WARSAW_CENTER_LON,
 )
+from scripts.data_processing.wyniki_2026 import ZWYKLA_SKALA
 
 # ---------------------------------------------------------------------------
 # Helpery
@@ -87,9 +89,8 @@ def get_top_subjects(df: pd.DataFrame, n: int):
     valid_subject_cols = [subj for subj in SUBJECTS if subj in df.columns]
     if not valid_subject_cols:
         return []
-    return (
-        df[valid_subject_cols].sum().sort_values(ascending=False).head(n).index.tolist()
-    )
+    sumy = df[valid_subject_cols].sum()
+    return sumy[sumy.gt(0)].nlargest(n).index.tolist()
 
 
 # ---------------------------------------------------------------------------
@@ -203,9 +204,12 @@ def heatmap_profiles_by_district(
         matrix = matrix_df.values
         figs[name] = plot_heatmap_with_annotations(
             matrix,
-            x_labels=top_profiles,
+            x_labels=[
+                fill(profil, width=19, break_long_words=False)
+                for profil in top_profiles
+            ],
             y_labels=top_dz,
-            title=f"{name}: popularność profili wg dzielnic",
+            title=f"{name} · Liczba klas według profilu i dzielnicy",
             xlabel="Profil (TOP 10)",
             ylabel="Dzielnica (TOP 8)",
         )
@@ -265,9 +269,19 @@ def heatmap_subjects_by_district(
     return fig
 
 
+def _ma_dojazdy(szkoly: pd.DataFrame | None, *kolumny: str) -> bool:
+    """Sprawdza, czy arkusz ma czas dojazdu i pola potrzebne do wykresu."""
+    return (
+        szkoly is not None
+        and {"CzasDojazdu", *kolumny}.issubset(szkoly.columns)
+        and bool(szkoly["CzasDojazdu"].notna().any())
+    )
+
+
 def bubble_prog_vs_dojazd(df_szkoly_param: pd.DataFrame):
-    if df_szkoly_param is None or df_szkoly_param["CzasDojazdu"].isna().all():
-        print("Brak kolumny CzasDojazdu – pomijam bubble-chart.")
+    """Porównuje minima szkół z czasami zapisanymi w skoroszycie."""
+    if not _ma_dojazdy(df_szkoly_param, "Prog_min_szkola", "RankingPoz", "Dzielnica"):
+        print("Brak danych do wykresu progów i dojazdów.")
         return None
     df = df_szkoly_param.copy()
     df = df[df["CzasDojazdu"].notna() & df["Prog_min_szkola"].notna()]
@@ -293,31 +307,35 @@ def bubble_prog_vs_dojazd(df_szkoly_param: pd.DataFrame):
         linewidth=0.5,
     )
     ax.set_xlabel("Czas dojazdu [min]")
-    ax.set_ylabel("Próg punktowy")
-    ax.set_title("Próg punktowy vs czas dojazdu (rozmiar = ranking)")
+    ax.set_ylabel("Minimum szkoły [pkt]")
+    ax.set_title("Minimum szkoły a archiwalny czas dojazdu")
     ax.grid(True, alpha=0.2)
     plt.tight_layout()
     return fig
 
 
 def heatmap_rank_commute(df_szkoly_param: pd.DataFrame):
-    if df_szkoly_param is None or df_szkoly_param["CzasDojazdu"].isna().all():
-        print("Brak CzasDojazdu – pomijam heat-mapę rank × czas.")
+    """Liczy szkoły z czasem dojazdu i znaną pozycją w rankingu."""
+    if not _ma_dojazdy(df_szkoly_param, "RankingPoz"):
+        print("Brak danych o dojeździe lub rankingu.")
         return None
-    df = df_szkoly_param.copy()
-    bins_t = [0, 20, 30, 40, 50, 60, 1e3]
-    bins_r = [0, 10, 20, 30, 40, 50, 80]
+    df = df_szkoly_param.dropna(subset=["CzasDojazdu", "RankingPoz"]).copy()
+    bins_t = [0, 20, 30, 40, 50, 60, np.inf]
+    bins_r = [0, 10, 20, 30, 40, 50, 80, np.inf]
     df["T_bin"] = pd.cut(
         df["CzasDojazdu"],
         bins_t,
+        include_lowest=True,
         labels=["≤20", "21-30", "31-40", "41-50", "51-60", ">60"],
     )
     df["R_bin"] = pd.cut(
         df["RankingPoz"],
         bins_r,
-        labels=["1-10", "11-20", "21-30", "31-40", "41-50", "51-80"],
+        labels=["1-10", "11-20", "21-30", "31-40", "41-50", "51-80", "81+"],
     )
     pivot = pd.crosstab(df["R_bin"], df["T_bin"])
+    if pivot.empty:
+        return None
     fig, ax = plt.subplots(figsize=(8, 5))
     im = ax.imshow(pivot.values, cmap="YlOrRd")
     ax.set_xticks(range(len(pivot.columns)))
@@ -339,15 +357,15 @@ def heatmap_rank_commute(df_szkoly_param: pd.DataFrame):
             )
     ax.set_xlabel("Czas dojazdu [min]")
     ax.set_ylabel("Pozycja w rankingu")
-    ax.set_title("Liczba klas: ranking vs czas dojazdu")
-    fig.colorbar(im, ax=ax, fraction=0.03, pad=0.04, label="Liczba klas")
+    ax.set_title("Szkoły według rankingu i archiwalnego czasu dojazdu")
+    fig.colorbar(im, ax=ax, fraction=0.03, pad=0.04, label="Liczba szkół")
     plt.tight_layout()
     return fig
 
 
 def stripplot_commute_district(df_szkoly_param: pd.DataFrame):
-    if df_szkoly_param is None or df_szkoly_param["CzasDojazdu"].isna().all():
-        print("Brak CzasDojazdu – pomijam strip-plot.")
+    if not _ma_dojazdy(df_szkoly_param, "Dzielnica"):
+        print("Brak danych o dojazdach lub dzielnicach.")
         return None
     if sns is None:
         print("Brak seaborn – pomijam strip-plot.")
@@ -359,30 +377,33 @@ def stripplot_commute_district(df_szkoly_param: pd.DataFrame):
     )
     ax.set_xlabel("Czas dojazdu [min]")
     ax.set_ylabel("Dzielnica")
-    ax.set_title("Rozrzut czasów dojazdu do liceów")
+    ax.set_title("Archiwalne czasy dojazdu do szkół")
     plt.tight_layout()
     return fig
 
 
+def progi_klasowe(klasy: pd.DataFrame, *, ogolnodostepne: bool = False) -> pd.Series:
+    """Zwraca progi klasowe, opcjonalnie dla zwykłej skali ogólnodostępnej."""
+    if "Minimum2026" in klasy:
+        if ogolnodostepne:
+            klasy = klasy.loc[klasy["Punktacja2026"].eq(ZWYKLA_SKALA)]
+        return klasy["Minimum2026"].dropna()
+    if ogolnodostepne and "TypOddzialu" in klasy:
+        klasy = klasy.loc[klasy["TypOddzialu"].isin(["O", "ogólnodostępny"])]
+    progi = klasy.get("Prog_min_klasa", pd.Series(dtype=float))
+    wartosci = pd.to_numeric(progi, errors="coerce").dropna()
+    return wartosci[wartosci.between(0, 200)] if ogolnodostepne else wartosci
+
+
 def histogram_threshold_distribution(df_klasy_param: pd.DataFrame):
-    if (
-        "Prog_min_klasa" not in df_klasy_param.columns
-        and "Prog_min_szkola" not in df_klasy_param.columns
-    ):
-        print("Brak kolumny z progami – pomijam histogram progów punktowych.")
-        return None
-    series = df_klasy_param.get("Prog_min_klasa")
-    if series is None:
-        series = df_klasy_param.get("Prog_min_szkola")
-    else:
-        series = series.fillna(df_klasy_param.get("Prog_min_szkola"))
-    data = series.dropna()
+    """Pomija minima szkół i oddziały z dodatkową punktacją."""
+    data = progi_klasowe(df_klasy_param, ogolnodostepne=True)
     if data.empty:
         print("Histogram progów: brak danych do wyświetlenia.")
         return None
     fig, ax = plt.subplots(figsize=(8, 6))
     if sns is not None:
-        sns.histplot(data, bins=20, kde=True, color="skyblue", ax=ax)
+        sns.histplot(data, bins=20, kde=data.nunique() > 1, color="skyblue", ax=ax)
     else:
         ax.hist(data, bins=20, color="skyblue", edgecolor="black")
     ax.axvline(
@@ -390,7 +411,10 @@ def histogram_threshold_distribution(df_klasy_param: pd.DataFrame):
     )
     ax.set_xlabel("Minimalny próg punktowy")
     ax.set_ylabel("Liczba klas")
-    ax.set_title("Rozkład minimalnych progów punktowych (klasy)")
+    etap = "Zakwalifikowani · 20.07.2026\n" if "Minimum2026" in df_klasy_param else ""
+    ax.set_title(
+        f"{etap}Progi klas ogólnodostępnych w skali 0–200 pkt (n = {len(data)})"
+    )
     ax.legend()
     plt.tight_layout()
     return fig
@@ -418,7 +442,7 @@ def bar_classes_per_district(
         ax.invert_yaxis()
     ax.set_xlabel("Liczba klas")
     ax.set_ylabel("Dzielnica")
-    ax.set_title("Liczba klas licealnych w dzielnicach")
+    ax.set_title("Liczba klas w dzielnicach")
     plt.tight_layout()
     return fig
 
@@ -460,12 +484,13 @@ def scatter_rank_vs_threshold(df_szkoly_param: pd.DataFrame):
         return None
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.scatter(df["RankingPoz"], df["Prog_min_szkola"], s=60, alpha=0.7, edgecolor="k")
-    z = np.polyfit(df["RankingPoz"], df["Prog_min_szkola"], 1)
-    xp = np.linspace(df["RankingPoz"].min(), df["RankingPoz"].max(), 100)
-    ax.plot(xp, np.polyval(z, xp), linestyle="--")
-    ax.set_xlabel("Pozycja w rankingu (↓ = lepiej)")
-    ax.set_ylabel("Minimalny próg punktowy")
-    ax.set_title("Ranking szkoły a minimalny próg punktowy")
+    if df["RankingPoz"].nunique() > 1:
+        z = np.polyfit(df["RankingPoz"], df["Prog_min_szkola"], 1)
+        xp = np.linspace(df["RankingPoz"].min(), df["RankingPoz"].max(), 100)
+        ax.plot(xp, np.polyval(z, xp), linestyle="--")
+    ax.set_xlabel("Pozycja w rankingu (im niższy numer, tym lepiej)")
+    ax.set_ylabel("Minimum szkoły [pkt]")
+    ax.set_title("Pozycja w rankingu a minimum szkoły")
     plt.tight_layout()
     return fig
 
@@ -532,7 +557,7 @@ def scatter_density_vs_rank(df_szkoly_param: pd.DataFrame, radius_km: float = 1.
 def scatter_hidden_gems(
     df_szkoly_param: pd.DataFrame, max_rank: int = 30, min_commute: float = 25
 ):
-    if df_szkoly_param is None or "CzasDojazdu" not in df_szkoly_param.columns:
+    if not _ma_dojazdy(df_szkoly_param, "RankingPoz", "NazwaSzkoly"):
         print("Brak danych o czasie dojazdu – pomijam hidden gems.")
         return None
     df = df_szkoly_param.copy()

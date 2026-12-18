@@ -8,6 +8,7 @@ from scripts.pipeline import (
     add_common_class_columns,
     add_year_metadata,
     add_threshold_usage_labels,
+    attach_pzo_cached_travel_time,
     attach_stable_school_ids,
     apply_threshold_matches,
     apply_latest_rankings,
@@ -19,10 +20,39 @@ from scripts.pipeline import (
     match_reference_thresholds,
     merge_existing_year_sheets,
     parse_pointed_subjects,
+    restore_year_ranking_columns,
     school_threshold_summary,
     school_ranking_summary,
     summarize_criteria,
 )
+
+
+def test_czas_pzo_ma_pierwszenstwo_przed_starszym_rocznikiem():
+    szkoly = pd.DataFrame(
+        {
+            "SzkolaIdentyfikator": ["a", "b", "c", "d"],
+            "source_school_id": ["pzo:1", "pzo:2", "pzo:3", "pzo:4"],
+        },
+        index=[7, 1, 3, 10],
+    )
+    cache = pd.DataFrame(
+        {
+            "SzkolaIdentyfikator": ["a", "b", "c", "a", "c"],
+            "source_school_id": ["vulcan:1", "vulcan:2", "vulcan:3", "pzo:1", "pzo:3"],
+            "CzasDojazdu": [10, 20, 30, 45, None],
+        }
+    )
+    for kolejnosc in [cache, cache.iloc[::-1]]:
+        wynik = attach_pzo_cached_travel_time(szkoly, kolejnosc)
+        assert wynik.index.equals(szkoly.index)
+        assert wynik["CzasDojazdu"].iloc[:2].tolist() == [45, 20]
+        assert wynik["CzasDojazdu"].iloc[2:].isna().all()
+    assert "CzasDojazdu" not in szkoly
+    assert (
+        attach_pzo_cached_travel_time(szkoly, pd.DataFrame())["CzasDojazdu"]
+        .isna()
+        .all()
+    )
 
 
 def test_best_thresholds_prefers_lower_priority_source():
@@ -129,6 +159,27 @@ def test_attach_stable_school_ids_adds_score_column_without_reference_schools():
     assert pd.isna(result_schools.iloc[0]["PzoSchoolMatchScore"])
     assert pd.isna(result_classes.iloc[0]["PzoSchoolMatchScore"])
     assert result_classes.iloc[0]["PzoSchoolMatchStatus"] == "fallback_name"
+
+
+def test_technika_pod_jednym_adresem_dopasowuja_sie_po_pelnej_nazwie():
+    stare = pd.DataFrame(
+        {
+            "NazwaSzkoly": [
+                "Technikum nr 70",
+                "Technikum Samochodowe nr 1",
+                "Technikum nr 7",
+            ],
+            "SzkolaIdentyfikator": ["t70", "ts1", "t7"],
+            "AdresSzkoly": ["Szczęśliwicka 56"] * 3,
+            "TypSzkoly": ["technikum"] * 3,
+        }
+    )
+    nowe = stare.iloc[[2, 1]].drop(columns="SzkolaIdentyfikator").copy()
+    nowe["source_school_id"] = ["pzo:744", "pzo:752"]
+    nowe["NazwaSzkoly"] += " w Zespole Szkół w Warszawie"
+    szkoly, grupy = attach_stable_school_ids(nowe, nowe[["source_school_id"]], stare)
+    assert szkoly.SzkolaIdentyfikator.tolist() == ["t7", "ts1"]
+    assert grupy.SzkolaIdentyfikator.tolist() == ["t7", "ts1"]
 
 
 def test_add_year_metadata_preserves_row_threshold_labels():
@@ -642,6 +693,29 @@ def test_parse_and_summarize_pzo_criteria_subjects():
     assert result.iloc[0]["PrzedmiotyPunktowane"] == (
         "język polski, matematyka, fizyka, język angielski"
     )
+
+
+def test_odswiezenie_roku_zachowuje_polozenie_kolumn_rankingu():
+    poprzednie = pd.DataFrame(
+        {
+            "NazwaSzkoly": ["I LO"],
+            "RankingPozRokuDanych": [8],
+            "RankingPozTekstRokuDanych": ["8"],
+            "CzasDojazdu": [45],
+            "RankingPozNajnowszy": [4],
+            "RankingPoz": [4],
+            "RankingPozTekst": ["4"],
+        }
+    )
+    wynik = restore_year_ranking_columns("classes", poprzednie)
+    assert list(wynik) == [
+        "NazwaSzkoly",
+        "RankingPoz",
+        "RankingPozTekst",
+        "CzasDojazdu",
+    ]
+    assert wynik.iloc[0].tolist() == ["I LO", 8, "8", 45]
+    pd.testing.assert_frame_equal(restore_year_ranking_columns("classes", wynik), wynik)
 
 
 def test_merge_existing_year_sheets_preserves_other_years_and_year_rank():

@@ -1,3 +1,7 @@
+"""Odczyt miejskich arkuszy progów zakwalifikowanych z lat 2024–2026."""
+
+from pathlib import Path
+
 import pandas as pd
 
 MIN_POINTS_COLUMN_ALIASES = {
@@ -7,22 +11,29 @@ MIN_POINTS_COLUMN_ALIASES = {
     "Nazwa krótka oddziału": "OddzialNazwa",
     "Symbol oddziału": "SymbolOddzialu",
     "Typ szkoły": "TypSzkolyZrodlo",
+    "Nazwa oddziału / grupy rekrutacyjnej": "OddzialNazwa",
+    "Typ oddziału": "TypOddzialuZrodlo",
+    "Min. liczba punktów": "Prog_min_klasa",
+    "Max. liczba punktów": "Prog_max_klasa",
+    "Mediana punktów": "Mediana_klasa",
 }
 
 
-def _read_min_points_sheet(excel_path):
-    """Reads either the old 2024 header layout or the newer direct-table layout."""
+def _read_min_points_sheet(excel_path: str | Path) -> pd.DataFrame:
+    """Znajduje nagłówek pod tytułem raportu lub w pierwszym wierszu."""
     raw = pd.read_excel(excel_path, header=None, nrows=5)
-    first_row_values = {
-        str(value).strip()
-        for value in raw.iloc[0].dropna().tolist()
-        if str(value).strip()
-    }
-    header = 0 if "Dzielnica" in first_row_values else 2
-    return pd.read_excel(excel_path, header=header)
+    for numer, wiersz in enumerate(raw.itertuples(index=False, name=None)):
+        if "Nazwa szkoły" in {str(wartosc).strip() for wartosc in wiersz}:
+            dane = pd.read_excel(excel_path, header=numer)
+            dane.columns = [" ".join(str(nazwa).split()) for nazwa in dane.columns]
+            return dane
+    raise ValueError("Nie znaleziono nagłówka miejskiego arkusza progów punktowych.")
 
 
-def load_min_points(excel_path, admission_year: int | None = None):
+def load_min_points(
+    excel_path: str | Path, admission_year: int | None = None
+) -> pd.DataFrame:
+    """Normalizuje minima, zachowując m.in. tekst „Laureat” w kolumnie maksimum."""
     df_punkty = _read_min_points_sheet(excel_path)
     df_punkty = df_punkty.rename(columns=MIN_POINTS_COLUMN_ALIASES)
 
@@ -42,6 +53,10 @@ def load_min_points(excel_path, admission_year: int | None = None):
             "Dzielnica",
             "TypSzkolyZrodlo",
             "SymbolOddzialu",
+            "Lp",
+            "TypOddzialuZrodlo",
+            "Prog_max_klasa",
+            "Mediana_klasa",
         ]
         if col in df_punkty.columns
     ]

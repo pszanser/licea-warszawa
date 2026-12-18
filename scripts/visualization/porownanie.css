@@ -1,0 +1,67 @@
+.porownanie {
+    --etykieta: 9.5rem;
+    --kolumna: 13.5rem;
+    --tlo: var(--st-background-color, Canvas);
+    --linia: color-mix(in srgb, currentColor 16%, transparent);
+    --akcent: color-mix(in srgb, #00a68b 14%, var(--tlo));
+    border: 1px solid var(--linia);
+    border-radius: .8rem;
+    max-height: 76dvh;
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scroll-padding-inline-start: var(--etykieta);
+}
+.porownanie table {
+    width: 100%;
+    min-width: calc(var(--etykieta) + var(--liczba) * var(--kolumna));
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: .94rem;
+    line-height: 1.4;
+    margin: 0;
+}
+.porownanie :is(th, td) {
+    padding: .68rem .82rem;
+    border: 0;
+    border-bottom: 1px solid var(--linia);
+    overflow-wrap: anywhere;
+    vertical-align: top;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+.porownanie tr:last-child td, .porownanie tbody tr:last-child th { border-bottom: 0; }
+.porownanie tr > :not(:last-child) { border-right: 1px solid var(--linia); }
+.porownanie th {
+    font-weight: 600;
+    background: var(--tlo);
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: var(--etykieta);
+}
+.porownanie thead th {
+    left: auto;
+    top: 0;
+    z-index: 2;
+    width: auto;
+    font-size: 1.04rem;
+    background: var(--st-secondary-background-color, var(--tlo));
+}
+.porownanie thead th:first-child { left: 0; width: var(--etykieta); z-index: 3; }
+.porownanie th small { display: block; font-size: .79rem; font-weight: 500; }
+.porownanie .minimum :is(th, td) { background: var(--akcent); font-weight: 650; }
+.porownanie .minimum td { font-size: 1.16rem; }
+.porownanie tbody tr:first-child td { font-weight: 600; }
+@media (max-width: 640px) {
+    .porownanie {
+        --etykieta: 5.65rem;
+        --kolumna: max(6.5rem, calc(50vw - 4rem));
+        scroll-snap-type: x proximity;
+    }
+    .porownanie thead th:not(:first-child) { scroll-snap-align: start; font-size: .94rem; }
+    .porownanie table { font-size: .85rem; }
+    .porownanie :is(th, td) { padding: .49rem .4rem; hyphens: auto; }
+    .porownanie tbody th { font-size: .77rem; }
+}
