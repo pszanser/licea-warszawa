@@ -4,6 +4,29 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 
 ## 2026-12-18 - Lipcowe wyniki i porównanie klas
 
+- **Połącz ze swoim AI** na mapie i w porównywarce pokazuje, jak wyszukiwać
+  klasy w ChatGPT lub Claude. Skopiuj adres i pytanie dla wybranego roku.
+  Agentowi na komputerze możesz przekazać jeden link z instrukcją.
+- **Nie wiesz, od czego zacząć?** Poproś czat o pomoc w wyborze liceum.
+  Możesz zacząć od zainteresowań i dzielnicy, bez punktów. Przy pustej
+  liście sprawdzisz, co da zmiana jednego warunku. Przy progu punktowym
+  zobaczysz też, dla ilu grup brakowało porównywalnego wyniku.
+- **Matematyka bez fizyki?** W ofercie 2026 uwzględniamy wybór rozszerzeń
+  w Witkacym i Czarnieckim. Przy rozbieżnościach w ofercie Dąbrowskiego,
+  Żmichowskiej i Limanowskiego pokazujemy, co sprawdzić w szkole.
+  Wykres par rozszerzeń uwzględnia możliwe zestawy przy Twoich filtrach.
+- Czat może otworzyć na mapie wszystkie pasujące klasy, zestawić profile
+  według dzielnicy i porównać przykładowy wynik z progami klas. Osobno
+  podajemy liczbę klas z inną punktacją i bez wyniku.
+- **Szkoły poza Warszawą** znajdziesz w archiwum 2025. Wybierz miejscowość
+  szkoły, a mapa przybliży pasujące szkoły. Oferta 2026 obejmuje Warszawę.
+  W archiwum nadal możesz osobno filtrować minimum klasy i minimum szkoły.
+- **Wybrane szkoły** pozostają zaznaczone po zmianie typu szkoły lub limitu
+  rankingu. Jeśli filtr wykluczy którąś z nich, mapa podpowie, co zmienić,
+  żeby znów zobaczyć jej klasy. Działa to także po otwarciu linku z czatu.
+- Możesz zapytać czat o konkretny typ oddziału, np. dwujęzyczny. Przy porównaniu
+  punktów sprawdzisz, które grupy mają odrębne zasady i czy tuż za końcem
+  listy są kolejne grupy z minimum równie bliskim Twojemu wynikowi.
 - **Porównaj** do pięciu klas z jednego rocznika. Zobacz obok siebie rozszerzenia,
   języki, miejsca, punktowane przedmioty i dojazd. Udostępnij link lub pobierz
   Excel bez adresu i punktów ucznia.

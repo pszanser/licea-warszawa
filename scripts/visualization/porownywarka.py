@@ -8,6 +8,7 @@ import streamlit as st
 
 from scripts.asystent.porownanie import pytanie_do_asystenta
 from scripts.data_processing.wyniki_2026 import ZRODLO_WYNIKOW
+from scripts.visualization.polacz_ai import przycisk_polaczenia
 from scripts.visualization.porownanie import (
     LIMIT_KLAS,
     arkusze_porownania,
@@ -128,7 +129,9 @@ def pokaz_porownanie(
     szczegoly: pd.DataFrame,
 ) -> None:
     """Pokazuje zestawienie w kolejności dodania, niezależnie od filtrów mapy."""
-    st.subheader(f"Porównanie klas · {rok}")
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.subheader(f"Porównanie klas · {rok}", width="content")
+        przycisk_polaczenia(rok)
     if klasy["IdPorownania"].isna().any():
         st.warning(
             "W tym archiwalnym pliku niektóre grupy powtarzają się. Do porównania możesz dodać tylko jednoznaczne wpisy."

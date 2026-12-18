@@ -11,6 +11,11 @@ mapa i zestaw wizualizacji.
 
 [Historia zmian](HISTORIA_ZMIAN.md) · [Porównanie z wynikami kwalifikacji z 20 lipca 2026](docs/rekrutacja-2026.md)
 
+**Matematyka bez fizyki w TOP 50?** [Otwórz wyszukiwanie na mapie](https://licea-warszawa.streamlit.app/?rok=2026&szukaj=1&rozszerzenia=matematyka&bez_rozszerzen=fizyka&ranking_do=50)
+albo [zapytaj o to w ChatGPT lub Claude](docs/asystent.md#pytania-dla-rodzica).
+Wyniki uwzględniają klasy, w których taki zestaw można wybrać później.
+Zobacz, [jak rozpoznajemy rozszerzenia i oznaczamy niepewne dane](docs/profile-klas.md).
+
 **Które punkty widzę?** Przy 963 z 1018 grup oferty 2026 znajdziesz
 minimum, medianę i maksimum punktów osób [zakwalifikowanych 20 lipca](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
 Wyniki poprzedzają potwierdzenie woli przyjęcia. Przy 55 grupach nie udało
@@ -146,7 +151,7 @@ Kluczowe kolumny roczne to:
 
 Źródła dla kolejnych lat są opisane w `scripts/config/data_sources.yml`. Obecnie:
 
-*   `2025` używa pełnej oferty Vulcan, rankingu Perspektyw 2025 i faktycznych progów 2025 jako aktywnego źródła. Progi 2024 są zachowane jako historia/fallback.
+*   `2025` używa oferty Vulcan i progów z 2025 r. Pozostałe wartości z 2024 r. są odniesieniami historycznymi. W obu rocznikach aplikacja pokazuje najnowszą dostępną pozycję szkoły w warszawskim rankingu liceów Perspektyw. Sprawdź pole `RankingRok`.
 *   `2026` łączy ofertę PZO/Omikron 2026/2027 z [raportem miasta](data/raw/2026/minimalna_liczba_punktow_zakwalifikowani_2026.xlsx). Aplikacja potrzebuje obu plików do pokazania wyników. Odczyt weryfikuje sumę SHA-256 raportu. Przy braku pliku lub zmianie jego zawartości aplikacja ostrzega i pokazuje historyczne odniesienia z lat 2025/2024. Ranking Perspektyw ma własny rok.
 
 Kopia PZO z 30 kwietnia jest w lokalnym katalogu
@@ -232,7 +237,7 @@ Zaawansowana aplikacja webowa z:
 *   **Rozbudowanym panelem filtrów:** typ szkoły, ranking, nazwy, typy oddziałów, przedmioty rozszerzone, języki obce i progi punktowe
 *   **Przyciskiem resetowania** wszystkich filtrów oraz stanu zakładki "Moje dopasowanie"
 *   **Czterema zakładkami** „Mapa”, „Porównaj”, „Moje dopasowanie” i „Wizualizacje”.
-*   **Zapytaj AI** w zakładce „Porównaj” przygotowuje tekst do wklejenia w czacie. Dla klientów obsługujących MCP ten sam proces Streamlit udostępnia pięć narzędzi tylko do odczytu. Zobacz [instrukcję dla rodzica i opis połączenia MCP](docs/asystent.md).
+*   **Zapytaj AI** w zakładce „Porównaj” przygotowuje pytanie z wybranymi klasami do wklejenia w czacie. **Połącz ze swoim AI** pokazuje, jak pozwolić czatowi samodzielnie wyszukać klasy. Zobacz [instrukcję dla rodziców korzystających z ChatGPT i Claude](docs/asystent.md) lub [przekaż instrukcję agentowi na komputerze](docs/polacz-ai.md).
 *   **Personalizowanym dopasowaniem (FitScore)** według rankingu, różnicy względem minimum oraz odległości w linii prostej. W lipcowych wynikach 805 klas ma porównywalną punktację. Przy dodatniej wadze punktów grupy bez wyniku lub z innymi zasadami trafiają do sekcji „Warto sprawdzić”. Waga równa zero pozwala porównać wszystkie klasy według pozostałych kryteriów. Brak rankingu przy dodatniej wadze oznacza zero punktów w tej składowej.
 *   **Punktem startowym do porównań:** klik na mapie zapamiętuje pinezkę, środek widoku pozwala szybko użyć aktualnego kadru mapy, a adres można zgeokodować przez Google Maps API
 *   **Linkami do rzeczywistego dojazdu:** popupy szkół i wyniki dopasowania mogą otworzyć gotową trasę komunikacją miejską z wybranego punktu startowego

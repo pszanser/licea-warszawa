@@ -8,6 +8,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import pandas as pd
 
+from scripts.data_processing.profile_klas import opis_planu, plan_klasy
 from scripts.data_processing.wyniki_2026 import DATA_WYNIKOW, ZRODLO_WYNIKOW
 from scripts.visualization.tabele import opis_odniesienia, punkty
 
@@ -96,22 +97,10 @@ def opis_jezykow(opcje: object) -> str:
 def plan_rozszerzen(klasa: pd.Series) -> tuple[str, str]:
     """Rozdziela potwierdzone warianty, bez odgadywania wyboru po liczbie pól."""
     profil = _tekst(klasa.get("PrzedmiotyRozszerzone"))
-    opis = _tekst(klasa.get("OpisOddzialuMarkdown")).casefold()
+    plan = plan_klasy(klasa)
+    if plan:
+        return opis_planu(plan)
     pola = [p.strip() for p in profil.split(",") if p.strip()]
-    inne_jezyki = [p for p in pola if p.startswith("j. ") and p != "j. polski"]
-    pozostale = [p for p in pola if p not in inne_jezyki]
-    if (
-        "wybierają dwa przedmioty" in opis
-        and len(inne_jezyki) == 1
-        and len(pozostale) == 10
-    ):
-        return inne_jezyki[0], (
-            "Dwa przedmioty od II klasy · "
-            + ", ".join(pozostale)
-            + ". Grupa powstanie przy odpowiedniej liczbie chętnych."
-        )
-    if "język obcy" in opis and "łącznie 18 godz" in opis and len(inne_jezyki) == 5:
-        return ", ".join(pozostale), "Jeden język obcy · " + ", ".join(inne_jezyki)
     if len(pola) > 3:
         return (
             profil,
@@ -169,7 +158,7 @@ def _rekord(klasa: pd.Series) -> dict[str, object]:
             or _tekst(klasa.get("PierwszyJezykObcy")),
             "II język": opis_jezykow(klasa.get("JezykiDrugieOpcje"))
             or _tekst(klasa.get("DrugiJezykObcy")),
-            "Miejsca": klasa.get("LiczbaMiejsc"),
+            "Miejsca": pd.to_numeric(klasa.get("LiczbaMiejsc"), errors="coerce"),
             "Punktowane przedmioty": _tekst(klasa.get("PrzedmiotyPunktowane")),
             "Typ oddziału": _tekst(klasa.get("TypOddzialu")),
             "Adres szkoły": _tekst(klasa.get("AdresSzkoly")),
@@ -230,7 +219,14 @@ def zestawienie_klas(
         wybrane = wybrane.join(
             szczegoly.set_index(klucz)[pola], on=klucz, validate="one_to_one"
         )
-    return pd.DataFrame([_rekord(klasa) for _, klasa in wybrane.iterrows()])
+    tabela = pd.DataFrame([_rekord(klasa) for _, klasa in wybrane.iterrows()])
+    if "UwagaProfilu" in wybrane and wybrane["UwagaProfilu"].notna().any():
+        tabela.insert(
+            tabela.columns.get_loc("Do wyboru") + 1,
+            "Uwaga do profilu",
+            wybrane["UwagaProfilu"].fillna("").tolist(),
+        )
+    return tabela
 
 
 def _skrot_szkoly(nazwa: str) -> str:

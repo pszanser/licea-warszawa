@@ -18,11 +18,19 @@ ZASADY = (
 
 def zrodla(rok: int) -> dict[str, object]:
     """Podaje pochodzenie oferty i wyników, z osobną datą dla każdego wydania."""
-    konfiguracja = source_config()["years"][rok]
+    lata = source_config()["years"]
+    konfiguracja = lata[rok]
     return {
         "rok_oferty": rok,
         "oferta": "PZO z 30.04.2026" if rok == 2026 else "Vulcan 2025",
+        "obszar_oferty": (
+            "18 dzielnic Warszawy"
+            if rok == 2026
+            else "Warszawa i wybrane inne miejscowości według adresów szkół"
+        ),
         "adres_oferty": konfiguracja["offer"]["source_url"],
+        "zakres_rankingu": "Perspektywy · licea warszawskie, najnowsza dostępna pozycja każdej szkoły",
+        "adres_rankingu": lata[2026]["ranking"]["source_url"],
         "raport_miasta": DATA_WYNIKOW if rok == 2026 else "lipiec 2025",
         "adres_wynikow": (
             ZRODLO_WYNIKOW

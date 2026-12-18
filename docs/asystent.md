@@ -1,8 +1,55 @@
 # Jak zapytać o szkoły i klasy
 
+**Dopiero zaczynasz?** [Zobacz, jak może wyglądać pierwsza rozmowa](#od-czego-zacząć).
+**Masz już wybrane klasy?** Skopiuj pytanie z porównywarki.
+**Chcesz, żeby czat sam je znalazł?** Przejdź do
+[instrukcji połączenia](#połącz-ze-swoim-ai) lub
+[przekaż link agentowi na komputerze](#agent-na-komputerze-np-claude-code).
+
+## Od czego zacząć
+
+Po [podłączeniu Licea Warszawa](#połącz-ze-swoim-ai) otwórz nową rozmowę.
+Możesz zacząć bez listy szkół i bez punktów. Wystarczy jedno zdanie.
+
+> Użyj Licea Warszawa. Pomóż mi wybrać liceum na podstawie oferty z 2026 r.
+> Nie wiem, od czego zacząć.
+
+Oferta 2026 obejmuje 18 dzielnic Warszawy. W archiwum 2025 znajdziesz też
+wybrane miejscowości podwarszawskie. Dla szkoły poza Warszawą podaj nazwę
+miejscowości, w której szukasz szkoły. Adres domowy nie jest potrzebny.
+
+Czat może najpierw zapytać o zainteresowania i okolicę. Odpowiadaj własnymi
+słowami. Jeśli wiesz, czego szukasz, przejdź od razu do konkretów.
+
+> Szukamy liceum na Mokotowie. Matematyka ma być rozszerzona, fizyka nie.
+> Ile mamy opcji? Daj mapę.
+
+W ofercie 2026 są **44 grupy w 13 liceach** z takim zestawem filtrów.
+[Zobacz je na mapie](https://licea-warszawa.streamlit.app/?rok=2026&szukaj=1&rozszerzenia=matematyka&bez_rozszerzen=fizyka&dzielnica=Mokot%C3%B3w&typ_szkoly=liceum).
+Warianty językowe jednego oddziału mogą występować osobno. Jeśli brak fizyki
+jest warunkiem wyboru, poproś o odróżnienie [potwierdzonych zasad od samej listy w ofercie](profile-klas.md).
+
+Gdy masz już orientacyjny wynik, w tej samej rozmowie możesz dopisać kolejne zdanie.
+
+> A w ilu z tych grup minimum było w granicach pięciu punktów od 165?
+> Pokaż trzy najbliższe i daj link do porównania.
+
+W [wynikach kwalifikacji z 20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1)
+porównywalne minima miało 30 z 44 grup. Dla **10 grup w 5 liceach** wyniosły
+od 160 do 170 pkt włącznie. [Porównaj trzy najbliższe](https://licea-warszawa.streamlit.app/?rok=2026&klasa=54493&klasa=54490&klasa=54248).
+To wyniki przed potwierdzeniem woli przyjęcia. Nie mówią, ile punktów wystarczy
+w kolejnym naborze.
+
+**Co zrobić, jeśli lista jest pusta?** Powiedz, co musi zostać. Na przykład
+„Zostajemy w Ursusie. Zrezygnuj tylko z rankingu”. Możesz też poprosić czat,
+żeby pokazał, jak zmieni się liczba grup po zmianie jednego warunku.
+
+Nie podawaj imienia, adresu domowego i danych ze świadectwa. Dojazd
+sprawdź samodzielnie na mapie. Wyszukiwarka nie wylicza czasu podróży w czacie.
+
 ## Bez konfiguracji
 
-1. Wybierz rok w aplikacji. W zakładce **Porównaj** dodaj od jednej do pięciu klas.
+1. Wybierz rok w [aplikacji](https://licea-warszawa.streamlit.app/). W zakładce **Porównaj** dodaj od jednej do pięciu klas.
 2. Otwórz **Zapytaj AI**. Sprawdź treść, skopiuj ją ikoną w rogu i wklej do swojego czatu.
 3. Dopisz, na czym Ci zależy, np. „Chcę uczyć się historii i zacząć francuski od podstaw. O co zapytać na dniu otwartym?”
 
@@ -15,32 +62,175 @@ punktacji. Próg zakwalifikowanych nie gwarantuje przyjęcia.
 
 <img src="obrazy/zapytaj-ai-telefon.png" width="300" alt="Porównanie trzech klas na telefonie. W otwartym oknie Zapytaj AI widać pytanie i ikonę kopiowania." />
 
-## Gdy czat obsługuje MCP
+## Połącz ze swoim AI
 
-MCP pozwala asystentowi samodzielnie wyszukać klasy, zanim zdecydujesz, co porównać.
-Po jednorazowym dodaniu adresu serwera w kliencie MCP możesz napisać np.
+Jeśli chcesz, żeby czat sam wyszukiwał klasy, dodaj **Licea Warszawa** jako
+źródło danych. W [aplikacji](https://licea-warszawa.streamlit.app/) otwórz
+**Połącz ze swoim AI** nad mapą lub obok tytułu porównania. Znajdziesz tam
+adres i przykładowe pytanie z wybranym rokiem. Możesz też zacząć tutaj.
 
-> Znajdź w ofercie 2026 klasy z WOS-em, w których lipcowe minimum nie przekroczyło
-> 170 pkt w zwykłej skali. Pokaż trzy przykłady ze Śródmieścia. Porównaj języki
-> i rozszerzenia. Podaj źródło, datę i jeden link do wybranych klas.
+**Adres serwera MCP do skopiowania**
 
-**Stan wdrożenia** — potwierdzone lokalnie. Poniższe adresy lokalne działają na komputerze,
-na którym uruchomiono aplikację. Zdalny czat potrzebuje dostępnego z internetu adresu HTTPS.
-Nie podawaj mu `localhost`, linku do repozytorium ani linku do widoku mapy jako serwera MCP.
-Publiczny adres MCP wymaga osobnego sprawdzenia po wdrożeniu.
+```text
+https://licea-warszawa.streamlit.app/~/+/mcp
+```
 
-Po ogłoszeniu adresu HTTPS dodaj go tylko wtedy, gdy Twoje konto obsługuje
-własne połączenia. Wybierz nazwę „Licea Warszawa” i połączenie bez logowania.
+Skopiuj także znaki `~/+/`. Wklej adres w ustawieniach połączenia. Nie musisz
+logować się do serwera szkół, mieć konta GitHub ani instalować aplikacji.
+Czat sam wybiera jedną z sześciu funkcji odczytujących publiczne dane.
+Nie zna Twoich filtrów, zaznaczeń ani punktu na mapie. Wystarczą kryteria
+takie jak rok, rozszerzenie i dzielnica. Pomiń dane osobowe dziecka.
 
-- W [ChatGPT w przeglądarce](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
-  otwórz **Plugins → + → Add custom MCP server**. Wklej adres w sekcji **Connection**
-  i sprawdź listę funkcji oraz uprawnienia przed zatwierdzeniem.
-- W [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
-  otwórz **Connectors → + Add → Add custom connector**. Podaj pełny adres z końcówką
-  ścieżki. Jako metodę logowania wybierz **No sign-in**.
+### ChatGPT w przeglądarce
 
-Jeśli tych opcji nie ma w Twoim planie albo administrator je wyłączył, możesz
-skorzystać z **Zapytaj AI**. Wklejenie pytania nie dodaje stałego połączenia.
+1. Otwórz [Plugins](https://chatgpt.com/plugins). Wybierz **+ → Add custom MCP server**.
+2. Wpisz nazwę **Licea Warszawa**. W sekcji **Connection → Server URL** wklej adres
+   z ramki powyżej. Wybierz **No authentication** (bez logowania).
+3. Przeczytaj ostrzeżenie. Jeśli ufasz serwerowi, potwierdź i wybierz
+   **Create as a plugin**. Sprawdź listę sześciu funkcji tylko do odczytu.
+4. Otwórz utworzoną wtyczkę i kliknij **+**, żeby ją zainstalować. W nowej rozmowie
+   wpisz **@**, wybierz **Licea Warszawa** i [zacznij rozmowę](#od-czego-zacząć).
+
+Nie widzisz opcji dodania serwera? Zależy ona od planu i uprawnień.
+Na koncie Business może to zrobić właściciel lub administrator.
+W aplikacji **ChatGPT na komputerze** sprawdź, czy w nowej rozmowie po wpisaniu
+**@** widzisz dodaną wtyczkę. Jeśli jej nie ma, skorzystaj z przeglądarki
+lub wklej do aplikacji tekst z **Porównaj → Zapytaj AI**.
+[Instrukcja OpenAI](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+i [dostęp do własnych serwerów](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+<img src="obrazy/polacz-ai-komputer.png" width="760" alt="Instrukcja dla ChatGPT w porównywarce. Dla archiwalnego roku 2025 pytanie próbne również dotyczy 2025 r." />
+
+### Claude w przeglądarce i Claude Desktop
+
+1. Otwórz [Connectors](https://claude.ai/customize/connectors). Wybierz
+   **+ Add → Add custom connector**.
+2. Wklej pełny adres z ramki i kliknij **Continue**.
+3. Sprawdź nazwę połączenia. W polu **Sign-in method** wybierz **No sign-in**
+   (bez logowania) i kliknij **Add**.
+4. W nowej rozmowie kliknij **+ → Connectors**, włącz dodane połączenie
+   i [zacznij rozmowę](#od-czego-zacząć).
+
+Na tym samym koncie połączenie jest dostępne także w Claude Desktop.
+W planie Free można mieć jedno własne połączenie. Jeśli jest już zajęte,
+możesz skorzystać z **Zapytaj AI** bez usuwania go.
+[Instrukcja Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+<img src="obrazy/polacz-ai-telefon.png" width="300" alt="Instrukcja dla Claude na telefonie. Adres serwera i pytanie o klasy z WOS-em mają osobne przyciski kopiowania." />
+
+### Sprawdź połączenie
+
+Samo powitanie nie wymaga jeszcze sięgnięcia do danych. Żeby sprawdzić
+połączenie, w nowej rozmowie z włączonym Licea Warszawa wklej pytanie z okna
+**Połącz ze swoim AI → Sprawdź połączenie na przykładzie z WOS-em**.
+
+> Użyj Licea Warszawa. Ile klas z rozszerzonym WOS-em w 2026 r. miało minimum do
+> 170 pkt w skali 0–200? Podaj liczbę szkół, źródło, datę i link do porównania
+> trzech przykładów.
+
+Sprawdź, czy czat skorzystał z połączenia **Licea Warszawa** i czy
+link otwiera trzy klasy z odpowiedniego roku. W próbie z 18 grudnia 2026 r.
+otrzymaliśmy **98 grup w 51 szkołach** dla oferty PZO i wyników zakwalifikowanych
+z [20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
+[Zobacz przykładowe porównanie](https://licea-warszawa.streamlit.app/?rok=2026&klasa=53637&klasa=53638&klasa=54433).
+Po zmianie roku na 2025 wynik to **82 grupy w 50 szkołach** (oferta Vulcan,
+wyniki z lipca 2025 r.). Zakres szkół w obu ofertach się różni. W obu latach
+liczymy minima klas na etapie kwalifikacji, przed potwierdzeniem woli przyjęcia.
+
+Jeśli czat nie może nawiązać połączenia, otwórz
+[mapę](https://licea-warszawa.streamlit.app/), poczekaj na załadowanie danych
+i spróbuj ponownie. Sprawdź końcówkę adresu oraz włączenie połączenia w tej rozmowie.
+Jeśli masz już starsze połączenie z pięcioma funkcjami, odśwież jego listę
+narzędzi i otwórz nową rozmowę. Szósta funkcja to `dopasuj_klasy`.
+
+### Pytania dla rodzica
+
+**Czy fizyka jest obowiązkowa?**
+
+> Użyj Licea Warszawa. Znajdź w ofercie 2026 klasy z rozszerzoną matematyką
+> bez fizyki w TOP 50 warszawskich liceów. Podaj pozycję szkoły i rok
+> rankingu. Wskaż, gdzie muszę później wybrać przedmioty i co trzeba
+> potwierdzić w szkole. Podaj link do mapy z tymi filtrami.
+
+[Otwórz taką mapę](https://licea-warszawa.streamlit.app/?rok=2026&szukaj=1&rozszerzenia=matematyka&bez_rozszerzen=fizyka&ranking_do=50).
+W danych z grudnia 2026 r. pasuje **135 grup w 36 szkołach**. Jedna szkoła
+może mieć kilka wariantów językowych tej samej klasy. W sześciu grupach
+Witkacego wybór następuje w drugiej klasie. Przy klasie wstępnej 0A
+Sempołowskiej trzeba sprawdzić późniejszy profil. [Jak czytać rozszerzenia](profile-klas.md).
+
+**Jak daleko jest do lipcowego minimum?**
+
+> Dla tych samych filtrów porównaj przykładowe 165 pkt z wynikami z lipca
+> 2026 r. Ile grup miało minimum oddalone o najwyżej 5 pkt? Pokaż trzy
+> najbliższe, różnice względem minimum i mediany oraz link do porównania.
+> Ile klas pominąłeś i dlaczego?
+
+W zwykłej skali można porównać 118 grup. **46 grup w 23 szkołach** ma minimum
+od 160 do 170 pkt włącznie. Dla 17 ze 135 grup trzeba osobno sprawdzić zasady
+punktacji. [Zobacz trzy najbliższe przykłady](https://licea-warszawa.streamlit.app/?rok=2026&klasa=54468&klasa=54493&klasa=54400).
+Na trzecim miejscu jest remis. Cztery grupy miały minimum 164,85 lub 165,15 pkt,
+czyli dokładnie 0,15 pkt od podanego wyniku.
+[Porównaj wszystkie cztery](https://licea-warszawa.streamlit.app/?rok=2026&klasa=54400&klasa=53947&klasa=54490&klasa=54268).
+
+W klasie F Dąbrowskiego 165 pkt przy minimum 164,95 pkt daje **+0,05 pkt**.
+Mediana wyniosła 168,55 pkt, więc różnica względem niej to **−3,55 pkt**.
+To porównanie z wynikami
+zakwalifikowanych, przed potwierdzeniem woli przyjęcia. Nie określa szans
+w kolejnym naborze. Samą liczbę dostają czat i serwer. Możesz podać
+zaokrąglony przykład. Link do porównania zawiera tylko rok i identyfikatory klas.
+
+**Jak sprawdzić klasy dwujęzyczne?**
+
+> Pokaż licea z oddziałami dwujęzycznymi, w których angielski jest pierwszym
+> językiem na poziomie dwujęzycznym, a biologia jest rozszerzona. Czy mogę
+> porównać ich progi ze 175 punktami ze zwykłej rekrutacji?
+
+W ofercie 2026 [pasuje sześć grup w czterech liceach](https://licea-warszawa.streamlit.app/?rok=2026&szukaj=1&rozszerzenia=biologia&typ_oddzialu=dwuj%C4%99zyczny&typ_szkoly=liceum&pierwszy_jezyk=angielski&poziom_pierwszego=dwuj%C4%99zyczny).
+Dla każdej trzeba sprawdzić zasady szkoły. Przykładowo 170,19 pkt w klasie 1B
+liceum Schumana i 175 pkt ze zwykłej rekrutacji mogą być liczone inaczej.
+Nie da się na tej podstawie wyliczyć zapasu punktów.
+
+**A jeśli interesuje nas Piaseczno?**
+
+> Czy w Piasecznie są licea z rozszerzoną biologią i chemią? Sprawdź ofertę
+> 2026 i osobno archiwum 2025. Podaj link do mapy.
+
+Z oferty 2026 nie dowiemy się, które szkoły w Piasecznie prowadziły nabór.
+[W archiwum 2025 znajdziesz cztery grupy w trzech liceach](https://licea-warszawa.streamlit.app/?rok=2025&szukaj=1&rozszerzenia=biologia&rozszerzenia=chemia&miejscowosc=Piaseczno&typ_szkoly=liceum).
+Dla żadnej z nich nie mamy progu. Na mapie wybierz rok 2025 i skorzystaj
+z filtra **Miejscowość szkoły**. [Zobacz przykład na ekranie](obrazy/piaseczno-2025.png).
+
+**Gdzie mam największy wybór?**
+
+> Pogrupuj klasy z rozszerzonym WOS-em w ofercie 2026 według dzielnicy.
+> Podaj liczbę szkół, grup i miejsc. Dla każdej dzielnicy podaj medianę
+> minimów klas w skali 0–200 oraz liczbę grup, z których ją policzyłeś.
+
+Mediana minimów opisuje typowy próg klasy. Mediana dla jednej klasy
+opisuje środkowy wynik zakwalifikowanych do tej klasy.
+
+### Agent na komputerze, np. Claude Code
+
+Jeśli Twój agent potrafi otwierać linki i dodawać połączenia MCP, skopiuj
+całe polecenie. [Instrukcję dla agenta](polacz-ai.md) możesz najpierw przeczytać.
+
+```text
+Pomóż mi połączyć się z Licea Warszawa. Przed zmianą ustawień zapytaj mnie o zgodę. Skorzystaj z instrukcji i sprawdź połączenie.
+https://raw.githubusercontent.com/pszanser/licea-warszawa/main/docs/polacz-ai.md
+```
+
+W **Claude Code** sprawdź najpierw `/mcp`. Jeżeli masz już połączenie przez
+konto Claude, użyj go. Gdy wolisz dodać je ręcznie we wszystkich swoich projektach
+na tym komputerze, uruchom w terminalu poniższe polecenia.
+
+```text
+claude mcp add --transport http --scope user licea-warszawa https://licea-warszawa.streamlit.app/~/+/mcp
+claude mcp get licea-warszawa
+```
+
+Po wyświetleniu `Connected` sprawdź połączenie w nowej rozmowie.
+Ten lokalny wpis można usunąć poleceniem `claude mcp remove --scope user licea-warszawa`.
+[Dokumentacja Claude Code](https://code.claude.com/docs/en/mcp).
 
 ## Jak to działa technicznie
 
@@ -71,19 +261,22 @@ danych ani drugiego serwera sieciowego na potrzeby aplikacji.
 
 3. Python czyta te same pliki co mapa i korzysta z jej filtrów oraz identyfikatorów.
    Pierwszy odczyt ładuje rocznik do pamięci. Zmiana pliku odświeża pamięć.
-   Dla powyższych kryteriów w wersji z grudnia 2026 r. pasuje 98 klas w 51 szkołach.
-   Pierwsza strona zawiera trzy klasy. Parametr `pomin` pozwala przejść do następnej strony.
+   Dla powyższych kryteriów w wersji z grudnia 2026 r. pasuje 98 grup w 51 szkołach.
+   Pierwsza strona zawiera trzy grupy. Parametr `pomin` pozwala przejść do następnej strony.
 4. Klient może przekazać identyfikatory do `porownaj_klasy`. Wynikiem jest m.in.
-   [link otwierający trzy przykładowe klasy z WOS-em](https://licea-warszawa.streamlit.app/?rok=2026&klasa=53971&klasa=54277&klasa=53727).
+   [link otwierający trzy klasy z pierwszej strony](https://licea-warszawa.streamlit.app/?rok=2026&klasa=53637&klasa=53638&klasa=54433).
    Link zawiera tylko rok i identyfikatory klas. Nie przenosi sesji ani filtrów.
 
 | Funkcja | Wynik |
 |---|---|
-| `wyszukaj_klasy` | Klasy z wybranymi rozszerzeniami, językami, szkołą lub zakresem punktów. Od 1 do 20 na stronę. |
+| `wyszukaj_klasy` | Klasy, rankingi, reguły wyboru i link do wszystkich wyników. Do 20 klas na stronę, w formacie `compact` do 200. |
 | `znajdz_szkoly` | Szkoły z liczbą pasujących klas, adresem szkoły i rokiem rankingu Perspektyw. |
 | `porownaj_klasy` | Szczegóły 1–5 klas z jednego rocznika, w podanej kolejności, z linkiem. |
 | `sprawdz_progi` | Wynik klasy i osobno starsze odniesienia. W 2026 r. także mediana i maksimum, gdy dostępne. |
-| `analizuj_rekrutacje` | Liczebność próby, braki, odrębne zasady i mediana minimów klas w skali 0–200. |
+| `analizuj_rekrutacje` | Liczby klas, szkół i miejsc, braki, kwartyle oraz zakres minimów w skali 0–200. Można pytać od razu o grupy. |
+| `dopasuj_klasy` | Odległość od minimum oraz mediany dla przykładowej liczby punktów. Podsumowanie grup poniżej, w granicach i powyżej marginesu. |
+
+[Przykłady wywołań, formaty i znaczenie pól](mcp.md)
 
 W obu rocznikach filtr punktowy dotyczy **minimum klasy w roku oferty**.
 W 2025 r. mapa ma również osobny filtr minimum szkoły. W MCP do zwykłej skali
@@ -108,7 +301,7 @@ python -m streamlit run scripts/visualization/streamlit_mapa_licea.py --server.a
 
 Mapa jest dostępna pod `http://127.0.0.1:8501/`. W lokalnym kliencie MCP wybierz
 transport Streamable HTTP, adres `http://127.0.0.1:8501/mcp` i brak uwierzytelniania.
-Sprawdź, czy widzisz pięć funkcji. Otwarcie samego adresu MCP w przeglądarce
+Sprawdź, czy widzisz sześć funkcji. Otwarcie samego adresu MCP w przeglądarce
 nie sprawdza działania protokołu.
 
 Poniższy przykład jest jednorazową próbą w Pythonie, bez konta AI i bez zewnętrznych
@@ -141,9 +334,12 @@ async def sprawdz():
 asyncio.run(sprawdz())
 ```
 
-Przed udostępnieniem adresu rodzicom trzeba sprawdzić, czy hosting przepuszcza
-anonimowe wywołania klienta bez ciasteczek i po uśpieniu aplikacji. Community Cloud
-może pośredniczyć przez [ścieżkę `/~/+/`](https://github.com/streamlit/streamlit/blob/develop/specs/2026-08-28-agent-app-interface/product-spec.md).
-Sam kod HTTP 200 na stronie głównej nie wystarcza. Potrzebne są prawidłowe odpowiedzi
-MCP na inicjalizację, listę narzędzi i wyszukiwanie oraz działający link do porównania.
-Jeżeli hosting wymaga interaktywnego logowania, pozostaje ścieżka **Zapytaj AI**.
+Na Streamlit Community Cloud przed trasą `/mcp` dochodzi prefiks `/~/+`.
+W próbie z 18 grudnia 2026 r. na poprzedniej wersji serwera klient bez logowania
+ani ciasteczek przeglądarki odczytał pięć narzędzi, wyszukał klasy i otrzymał linki
+do porównań obu roczników. Wersję z sześcioma funkcjami sprawdzono lokalnie
+przez Streamable HTTP. Po publikacji powtórz próbę na publicznym adresie.
+Sam publiczny adres kończący się na `.app/mcp` przekierował do logowania.
+Sprawdzono także status `Connected` w tymczasowym profilu Claude Code.
+To próba działającego serwera. Dostęp po uśpieniu aplikacji i połączenia
+w konkretnych kontach ChatGPT oraz Claude wymagają osobnego sprawdzenia.

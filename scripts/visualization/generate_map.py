@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts.config.constants import ALL_SUBJECTS
+from scripts.data_processing.profile_klas import dopasuj_warianty, uzupelnij_profile
 from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
 from scripts.data_processing.wyniki_2026 import (
     DATA_WYNIKOW,
@@ -318,7 +319,9 @@ def threshold_certainty_display(value: Any) -> str:
 
 def profile_or_job_display(row: pd.Series) -> str:
     """Łączy profil ogólny i zawód w jedną kolumnę tabeli oferty."""
-    profile = display_cell(row.get("PrzedmiotyRozszerzone"), "")
+    profile = display_cell(row.get("ProfilDoWyswietlenia"), "") or display_cell(
+        row.get("PrzedmiotyRozszerzone"), ""
+    )
     job = display_cell(row.get("Zawod"), "")
     if profile and job:
         return f"{profile} | zawód: {job}"
@@ -613,6 +616,7 @@ def load_classes_data(excel_path: Path, year: int | None = None) -> pd.DataFrame
         if "TypOddzialu" not in df.columns and "OddzialNazwa" in df.columns:
             df["TypOddzialu"] = df["OddzialNazwa"].apply(extract_class_type)
         uzupelnij_rozszerzenia(df)
+        uzupelnij_profile(df)
         return df
     except Exception as e:
         print(f"Błąd podczas wczytywania arkusza 'klasy': {e}")
@@ -711,6 +715,20 @@ def prog_filtra_punktow(klasy: pd.DataFrame) -> tuple[str, str]:
     return "Prog_min_szkola", "minimum szkoły"
 
 
+def miejscowosci_szkol(klasy: pd.DataFrame) -> pd.Series:
+    """Odczytuje miejscowość po kodzie pocztowym z adresu szkoły w obu ofertach."""
+    miejscowosci = klasy["AdresSzkoly"].str.extract(
+        r"\b\d{2}-\d{3}\s+([^,]+?)\s*$", expand=False
+    )
+    # Vulcan podaje „Wołomin” oraz „05-200 Wolomin” w adresie tej samej szkoły.
+    return miejscowosci.replace({"Wolomin": "Wołomin"})
+
+
+def dzielnice_szkol(klasy: pd.DataFrame) -> pd.Series:
+    """Umożliwia wybranie także grup bez dzielnicy, tak jak w statystykach MCP."""
+    return klasy["Dzielnica"].fillna("brak danych")
+
+
 def apply_filters_to_classes(
     df_classes_raw: pd.DataFrame,
     wanted_subjects: list[str] | None,
@@ -730,23 +748,23 @@ def apply_filters_to_classes(
     """
     df_filtered = df_classes_raw.copy()
 
-    if wanted_subjects:
-        for subject in wanted_subjects:
-            if subject in df_filtered.columns:
-                df_filtered = df_filtered[df_filtered[subject] == 1]
-            else:
-                report_warning_callback(
-                    f"Kolumna wymaganego przedmiotu '{subject}' nie znaleziona w danych."
-                )
-
-    if avoided_subjects:
-        for subject in avoided_subjects:
-            if subject in df_filtered.columns:
-                df_filtered = df_filtered[df_filtered[subject] != 1]
-            else:
-                report_warning_callback(
-                    f"Kolumna unikanego przedmiotu '{subject}' nie znaleziona w danych."
-                )
+    if wanted_subjects or avoided_subjects:
+        for przedmioty, opis in (
+            (wanted_subjects, "wymaganego"),
+            (avoided_subjects, "unikanego"),
+        ):
+            for subject in przedmioty or []:
+                if subject not in df_filtered:
+                    report_warning_callback(
+                        f"Kolumna {opis} przedmiotu '{subject}' nie znaleziona w danych."
+                    )
+        df_filtered = df_filtered.loc[
+            dopasuj_warianty(
+                df_filtered,
+                [p for p in wanted_subjects or [] if p in df_filtered],
+                [p for p in avoided_subjects or [] if p in df_filtered],
+            )
+        ]
 
     if max_ranking_poz is not None:
         if "RankingPoz" in df_filtered.columns:
@@ -798,6 +816,17 @@ def apply_filters_to_classes(
     return df_filtered
 
 
+def _nazwa_na_mapie(klasa: dict[str, Any]) -> str:
+    """Zamiast surowej listy wszystkich opcji pokazuje regułę potwierdzoną dla grupy."""
+    symbol = display_cell(klasa.get("OddzialKod"), "")
+    opis = display_cell(klasa.get("ProfilDoWyswietlenia"), "")
+    if not symbol or not opis:
+        return display_cell(klasa.get("OddzialNazwa"))
+    if pd.notna(klasa.get("WariantRozszerzen")):
+        opis = f"{klasa['Profil']} do wyboru"
+    return f"{symbol} · {opis}"
+
+
 def aggregate_filtered_class_data(
     df_filtered_classes: pd.DataFrame,
     df_schools_raw: pd.DataFrame,
@@ -820,7 +849,7 @@ def aggregate_filtered_class_data(
     for szk_id, grupa in grupy:
         detailed_filtered_classes_info[szk_id] = [
             {
-                "nazwa": klasa.get("OddzialNazwa"),
+                "nazwa": _nazwa_na_mapie(klasa),
                 "url": klasa.get("UrlGrupy"),
                 "min_pkt_klasy": klasa.get(
                     "Minimum2026" if lipiec else "Prog_min_klasa"
@@ -920,7 +949,8 @@ def add_school_markers_to_map(
                 f"<a href='{commute_url}' target='_blank' rel='noopener noreferrer'>"
                 "🚌 Sprawdź dojazd z Twojego punktu</a><br>"
             )
-        popup_html += f"Dzielnica: {district}<br>"
+        if district:
+            popup_html += f"Dzielnica: {district}<br>"
 
         summary = school_summary_from_filtered.get(szk_id, {})
 
@@ -983,9 +1013,7 @@ def add_school_markers_to_map(
 
         num_matching_classes = class_count_per_school.get(szk_id, 0)
         if num_matching_classes > 0:
-            popup_html += (
-                f"Liczba klas spełniających kryteria: {num_matching_classes}<br>"
-            )
+            popup_html += f"Pasujące grupy rekrutacyjne · {num_matching_classes}<br>"
         if show_details_hint:
             popup_html += "Szczegóły szkoły i klas są pod mapą.<br>"
 
@@ -1020,6 +1048,8 @@ def add_school_markers_to_map(
                     threshold_year = class_detail.get("threshold_year")
                     threshold_prefix = _threshold_year_prefix(threshold_year)
                     line += f" ({threshold_prefix}{formatted_min_pkt})"
+                else:
+                    line += " · brak progu klasy"
                 popup_html += line + "<br>"
 
         school_url = _safe_popup_href(row.get("url"))

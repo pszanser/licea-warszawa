@@ -270,6 +270,25 @@ def test_school_detail_legacy_table_has_2025_threshold_label_and_no_raw_missing_
     assert result.loc[0, "Próg 2025"] == "160"
 
 
+def test_dymek_pokazuje_wybor_i_poprawiony_profil_bez_zmiany_nazwy_zrodla(
+    oferta_z_wynikami,
+):
+    """Link z czatu i dymek muszą tak samo traktować fizykę w obu szkołach."""
+    klasy = oferta_z_wynikami[0]
+    wybor = klasy[klasy["IdPorownania"].isin(["54175", "54462", "54468", "53614"])]
+    szkoly = wybor[["source_school_id"]].drop_duplicates()
+    _, _, szczegoly, _ = aggregate_filtered_class_data(wybor, szkoly, True)
+    assert "2 z 10 do wyboru" in szczegoly["pzo:940"][0]["nazwa"]
+    assert "1 z 5 do wyboru" in szczegoly["pzo:845"][0]["nazwa"]
+    nazwy = [k["nazwa"] for k in szczegoly["pzo:829"]]
+    assert any("matematyka, fizyka" in n for n in nazwy)
+    assert wybor.loc[wybor["IdPorownania"].eq("54468"), "OddzialNazwa"].item() in nazwy
+    assert (
+        "2 z 10"
+        not in wybor.loc[wybor["IdPorownania"].eq("54175"), "OddzialNazwa"].item()
+    )
+
+
 def test_aggregate_filtered_class_data_keeps_ranking_year():
     classes = pd.DataFrame(
         {
@@ -349,6 +368,26 @@ def test_popup_with_origin_retains_address_link():
     html = _make_map_and_get_popup(origin_lat=52.20, origin_lon=21.00)
     # Statyczny link destination bez origin (link na samym adresie szkoły)
     assert "maps/dir/?api=1&destination=52.23,21.01" in html
+
+
+def test_popup_bez_dzielnicy_i_progu_klasy():
+    """Archiwalna oferta poza Warszawą zachowuje adres, a braku progu nie pomija."""
+    df = pd.DataFrame(
+        [{**_SCHOOL_ROW, "Dzielnica": None, "AdresSzkoly": "05-500 Piaseczno"}]
+    )
+    m = folium.Map(location=[52.06, 21.02], zoom_start=11)
+    add_school_markers_to_map(
+        folium_map_object=m,
+        df_schools_to_display=df,
+        class_count_per_school={"lo_1": 1},
+        filtered_class_details_per_school={
+            "lo_1": [{"nazwa": "1E", "min_pkt_klasy": None}]
+        },
+        school_summary_from_filtered={},
+    )
+    html = m.get_root().render()
+    assert "Piaseczno" in html and "Dzielnica:" not in html
+    assert "Pasujące grupy rekrutacyjne · 1" in html and "1E · brak progu klasy" in html
 
 
 def test_popup_class_threshold_includes_year():
