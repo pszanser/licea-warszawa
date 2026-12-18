@@ -2,10 +2,12 @@
 
 from io import BytesIO
 
+import pandas as pd
 import pytest
 from openpyxl import load_workbook
 
 from scripts.analysis.score import score_personalized_classes
+from scripts.data_processing import wyniki_2026
 from scripts.data_processing.wyniki_2026 import (
     BRAK_WYNIKU,
     INNY_TYP,
@@ -13,6 +15,7 @@ from scripts.data_processing.wyniki_2026 import (
     ZWYKLA_SKALA,
     dolacz_wyniki,
     wczytaj_wyniki,
+    z_wynikami,
 )
 from scripts.visualization.generate_map import (
     aggregate_filtered_class_data,
@@ -68,6 +71,29 @@ def test_pelny_raport_po_wyszukiwaniu_i_odczycie_z_excela(oferta_z_wynikami):
     }
     assert len(wynik) == 966
     assert wynik == zrodlo
+
+
+@pytest.mark.parametrize("zmieniony", [False, True])
+def test_mapa_i_wykresy_bez_zweryfikowanego_raportu(
+    tmp_path, monkeypatch, caplog, zmieniony
+):
+    plik = tmp_path / "wyniki.xlsx"
+    if zmieniony:
+        plik.write_bytes(b"inna wersja raportu")
+    monkeypatch.setattr(wyniki_2026, "wczytaj_wyniki", lambda: wczytaj_wyniki(plik))
+    klasy = pd.DataFrame({"OddzialNazwaPzo": ["1A"], "Prog_min_szkola": [155.0]})
+    assert z_wynikami(klasy, 2025) is klasy
+    assert not caplog.records
+    wynik = z_wynikami(klasy, 2026)
+    assert "bez wyników lipcowych" in caplog.text
+    assert "Minimum2026" not in wynik
+    assert wynik.at[0, "Prog_min_szkola"] == 155
+
+
+def test_bledy_laczenia_z_poprawnym_raportem_pozostaja_widoczne(oferta_z_wynikami):
+    klasy, _, _ = oferta_z_wynikami
+    with pytest.raises(ValueError, match="identyfikatora"):
+        z_wynikami(klasy.assign(source_class_id="pzo:1"), 2026)
 
 
 def test_weryfikacja_wydania_rocznika_i_kluczy(oferta_z_wynikami, tmp_path):

@@ -11,6 +11,7 @@ import pytest
 from scripts.visualization.porownanie import (
     arkusze_porownania,
     identyfikatory_klas,
+    klucz_tabeli_klas,
     link_porownania,
     opis_jezykow,
     plan_rozszerzen,
@@ -19,6 +20,15 @@ from scripts.visualization.porownanie import (
     zestawienie_klas,
 )
 from scripts.visualization.tabele import eksport_excel
+
+
+def test_zaznaczenie_zalezy_od_widoku_i_kolejnosci_klas():
+    klasy = pd.DataFrame({"IdPorownania": ["53984", "54088", "53591"]})
+    klucz = klucz_tabeli_klas("lista_2026", klasy)
+    assert klucz == klucz_tabeli_klas("lista_2026", klasy.assign(FitScore=80))
+    assert klucz != klucz_tabeli_klas("lista_2026", klasy.iloc[::-1])
+    assert klucz != klucz_tabeli_klas("lista_2026", klasy.iloc[1:])
+    assert klucz != klucz_tabeli_klas("dopasowanie_2026", klasy)
 
 
 def test_tekst_oferty_z_poczatkowym_znakiem_rownosci_pozostaje_tekstem():

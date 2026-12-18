@@ -7,7 +7,11 @@ import pytest
 from matplotlib import pyplot as plt
 from openpyxl import load_workbook
 
-from scripts.visualization.generate_visuals import select_default_year
+from scripts.visualization.generate_visuals import (
+    APP_DATA_FILE,
+    load_excel_data,
+    select_default_year,
+)
 
 from scripts.visualization.plots import (
     bubble_prog_vs_dojazd,
@@ -42,6 +46,20 @@ def klasy():
         },
         index=[1, 3, 5, 12],
     )
+
+
+def test_wykresy_rozrozniaja_historie_dwoch_technikow_pod_tym_samym_adresem():
+    klasy, szkoly, rok = load_excel_data(APP_DATA_FILE)
+    assert rok == 2026 and klasy["Minimum2026"].count() == 963
+    progi = szkoly.set_index("source_school_id")["Prog_min_szkola"]
+    assert progi["pzo:744"] == 28.15
+    assert progi["pzo:752"] == 77.5
+    technikum = klasy.loc[klasy["source_school_id"].eq("pzo:744")]
+    assert technikum["Prog_min_szkola"].tolist() == [28.15] * 5
+
+    stare_klasy, stare_szkoly, rok = load_excel_data(APP_DATA_FILE, 2025)
+    assert (rok, len(stare_klasy), len(stare_szkoly)) == (2025, 1088, 228)
+    assert "Minimum2026" not in stare_klasy
 
 
 def test_wykresy_i_mapa_wybieraja_oferte_przed_pelnym_i_planowanym_rocznikiem():

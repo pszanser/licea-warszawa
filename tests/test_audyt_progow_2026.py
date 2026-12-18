@@ -51,6 +51,20 @@ def para():
     return oferta, miasto
 
 
+def test_puste_kolumny_pominiete_w_eksporcie_nie_blokuja_wyniku_miasta(para):
+    oferta, miasto = para
+    oferta = oferta.drop(columns=["Prog_min_klasa", "threshold_year"])
+    wynik = porownaj_grupy(oferta, miasto)
+    assert wynik.at[0, "Odniesienie"] == 132.25
+    assert wynik.at[0, "RokOdniesienia"] == 2025
+    assert wynik.at[0, "RoznicaPkt"] == 10
+
+    oferta = oferta.drop(columns=["Prog_min_szkola", "Prog_szkola_threshold_year"])
+    wynik = porownaj_grupy(oferta, miasto)
+    assert wynik.at[0, "Minimum2026"] == 142.25
+    assert wynik[["Odniesienie", "RokOdniesienia", "RoznicaPkt"]].isna().all().all()
+
+
 def test_polski_zapis_maksimum_i_roku_tylko_w_eksporcie_csv():
     dane = pd.DataFrame(
         {

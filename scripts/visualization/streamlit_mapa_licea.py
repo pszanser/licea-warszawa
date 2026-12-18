@@ -133,6 +133,7 @@ from scripts.visualization.lipiec import (
 )
 from scripts.visualization.porownanie import (
     identyfikatory_klas,
+    klucz_tabeli_klas,
     plan_rozszerzen,
     opis_jezykow,
 )
@@ -208,9 +209,10 @@ PZO_MAP_SELECTED_SCHOOL_KEY = "pzo_map_selected_school_id"
 FIT_SCHOOL_SUMMARY_COLUMNS = [
     "FitScore",
     "NazwaSzkoly",
+    "Liczba pasujących klas",
+    "Liczba ocenionych klas",
     "Dzielnica",
     "OddzialNazwa",
-    "Liczba pasujących klas",
     "OdlegloscKm",
     "RankingScore",
     "AdmissionScore",
@@ -352,7 +354,7 @@ def _normalize_address(address: str) -> str:
 
 
 def _summarize_best_schools_for_display(fit_results: pd.DataFrame) -> pd.DataFrame:
-    """Buduje tabelę szkół bez zależności od świeżo przeładowanego modułu score."""
+    """Liczy wszystkie pasujące klasy, a szkoły porządkuje według najlepszej oceny."""
     if fit_results.empty:
         return fit_results.iloc[0:0].copy()
 
@@ -364,19 +366,20 @@ def _summarize_best_schools_for_display(fit_results: pd.DataFrame) -> pd.DataFra
         raise ValueError(f"Brak kolumn do podsumowania szkół: {missing_text}")
 
     counts = (
-        fit_results.groupby(klucz).size().rename("Liczba pasujących klas").reset_index()
+        fit_results.groupby(klucz)["FitScore"]
+        .agg(["size", "count"])
+        .rename(
+            columns={
+                "size": "Liczba pasujących klas",
+                "count": "Liczba ocenionych klas",
+            }
+        )
     )
-    # Helper zostaje lokalny, żeby fragment Streamlit nie był wrażliwy na hot reload
-    # modułu score; logika wyboru najlepszego wiersza pozostaje taka sama.
     best_schools = (
-        fit_results.sort_values("FitScore", ascending=False, na_position="last")
-        .groupby(klucz, sort=False, group_keys=False)
-        .head(1)
-        .copy()
-    )
-    best_schools = best_schools.merge(counts, on=klucz, how="left")
-    best_schools = best_schools.sort_values(
-        "FitScore", ascending=False, na_position="last"
+        fit_results.dropna(subset=["FitScore"])
+        .sort_values("FitScore", ascending=False, kind="stable")
+        .drop_duplicates(klucz)
+        .join(counts, on=klucz, validate="one_to_one")
     )
     summary_cols = [
         col for col in FIT_SCHOOL_SUMMARY_COLUMNS if col in best_schools.columns
@@ -704,17 +707,18 @@ def _render_text_block(preview: object, full_text: object, label: str) -> None:
         st.caption("Brak opisu w danych źródłowych.")
 
 
-def _selected_dataframe_position(table_state, row_count: int) -> int:
+def _selected_dataframe_position(table_state, row_count: int) -> int | None:
+    """Zwraca tylko poprawną pozycję. Starego zaznaczenia nie przenosi na ostatni wiersz."""
     selected_rows = []
     selection = getattr(table_state, "selection", None)
     if selection is not None:
         selected_rows = list(getattr(selection, "rows", []))
     elif isinstance(table_state, dict):
         selected_rows = table_state.get("selection", {}).get("rows", [])
-    selected_position = selected_rows[0] if selected_rows else 0
-    if row_count <= 0:
-        return 0
-    return min(int(selected_position), row_count - 1)
+    if not selected_rows:
+        return None
+    position = int(selected_rows[0])
+    return position if 0 <= position < row_count else None
 
 
 def _render_summary_value(label: str, value: object) -> None:
@@ -980,7 +984,11 @@ def _render_pzo_map_school_details(
         else:
             st.metric(
                 "Klasy z progiem 2025",
-                int(legacy_school_classes["Prog_min_klasa"].count()),
+                int(
+                    legacy_school_classes.get(
+                        "Prog_min_klasa", pd.Series(dtype=float)
+                    ).count()
+                ),
             )
             st.metric(
                 "Zakres progów 2025", threshold_range_display(legacy_school_classes)
@@ -1023,12 +1031,12 @@ def _render_pzo_map_school_details(
             hide_index=True,
             on_select="rerun",
             selection_mode="single-row",
-            key=f"pzo_school_offer_2026_{school_id}",
+            key=klucz_tabeli_klas(f"pzo_school_offer_2026_{school_id}", school_classes),
         )
         selected_position = _selected_dataframe_position(
             offer_state, len(school_classes)
         )
-        selected_class_row = school_classes.iloc[selected_position]
+        selected_class_row = school_classes.iloc[selected_position or 0]
 
     if selected_class_row is not None:
         _render_pzo_class_details(
@@ -1267,6 +1275,7 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
         f"startowego, maksymalnie {shortlist_limit} najbliższych."
     )
 
+    school_summary = _summarize_best_schools_for_display(fit_results)
     do_sprawdzenia = fit_results[fit_results["FitScore"].isna()].copy()
     fit_results = fit_results[fit_results["FitScore"].notna()].copy()
     if not do_sprawdzenia.empty:
@@ -1330,7 +1339,7 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
             column_config=column_config,
             on_select="rerun" if details_enabled else "ignore",
             selection_mode="single-row",
-            key=f"fit_results_{selected_year}",
+            key=klucz_tabeli_klas(f"fit_results_{selected_year}", top_results),
         )
         st.caption(
             "Margines pokazuje różnicę względem minimum zakwalifikowanych z 20.07.2026. Wynik nie gwarantuje przyjęcia."
@@ -1338,16 +1347,9 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
             else "Zapas liczony od minimum szkoły może być zawyżony. Ocena nie gwarantuje przyjęcia."
         )
     if details_enabled and not top_results.empty:
-        selected_rows = []
-        selection = getattr(table_state, "selection", None)
-        if selection is not None:
-            selected_rows = list(getattr(selection, "rows", []))
-        elif isinstance(table_state, dict):
-            selected_rows = table_state.get("selection", {}).get("rows", [])
-        selected_position = selected_rows[0] if selected_rows else 0
-        selected_position = min(int(selected_position), len(top_results) - 1)
+        selected_position = _selected_dataframe_position(table_state, len(top_results))
         _render_pzo_class_details(
-            top_results.iloc[selected_position],
+            top_results.iloc[selected_position or 0],
             miejsce="dopasowanie",
             class_details=(
                 class_details if class_details is not None else pd.DataFrame()
@@ -1360,15 +1362,15 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
             ),
         )
 
-    school_summary = pd.DataFrame()
-    if not fit_results.empty:
-        school_summary = _summarize_best_schools_for_display(fit_results).rename(
+    if not school_summary.empty:
+        school_summary = school_summary.rename(
             columns={
                 "FitScore": "Dopasowanie",
                 "NazwaSzkoly": "Szkoła",
                 "Dzielnica": "Dzielnica",
                 "OddzialNazwa": "Najlepsza klasa",
                 "Liczba pasujących klas": "Pasujące klasy",
+                "Liczba ocenionych klas": "Ocenione klasy",
                 "OdlegloscKm": "Odległość km",
                 "RankingScore": "Ranking pkt",
                 "AdmissionScore": "Próg pkt",
@@ -1415,11 +1417,18 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
         )
 
         with st.expander("Najlepsze szkoły", expanded=False):
+            st.caption(
+                "Liczymy wszystkie klasy spełniające filtry, także te bez oceny. "
+                "O miejscu szkoły decyduje jej najlepiej oceniona klasa."
+            )
             st.dataframe(
                 school_summary.head(20),
                 width="stretch",
                 hide_index=True,
-                column_config=column_config,
+                column_config={
+                    **column_config,
+                    "Szkoła": st.column_config.TextColumn(width=320),
+                },
             )
 
     export_params = export_filter_entries + [
@@ -1951,10 +1960,13 @@ def main():
         ]
     )
 
-    if df_filtered_classes.empty and any_filters_active and not w_porownaniu:
-        st.warning("Żadne klasy nie spełniają podanych kryteriów filtrowania.")
-    elif df_filtered_classes.empty and not df_classes_raw.empty:
-        st.warning("Brak klas w danych wejściowych lub wszystkie zostały odfiltrowane.")
+    if df_filtered_classes.empty and not w_porownaniu:
+        if any_filters_active:
+            st.warning("Żadne klasy nie spełniają podanych kryteriów filtrowania.")
+        elif not df_classes_raw.empty:
+            st.warning(
+                "Brak klas w danych wejściowych lub wszystkie zostały odfiltrowane."
+            )
 
     (
         df_schools_to_display,
@@ -2188,16 +2200,18 @@ def main():
                 )
                 zaznaczenie = st.dataframe(
                     tabela_klas(df_filtered_classes),
-                    key="matching_classes",
+                    key=klucz_tabeli_klas(
+                        f"matching_classes_{selected_year}", df_filtered_classes
+                    ),
                     width="stretch",
                     hide_index=True,
                     on_select="rerun",
                     selection_mode="single-row",
                 )
-                if zaznaczenie.selection.rows:
-                    indeks = _selected_dataframe_position(
-                        zaznaczenie, len(df_filtered_classes)
-                    )
+                indeks = _selected_dataframe_position(
+                    zaznaczenie, len(df_filtered_classes)
+                )
+                if indeks is not None:
                     wybrana = df_filtered_classes.iloc[indeks]
                     st.write(_format_class_option(wybrana))
                     przycisk_porownania(wybrana, "lista")

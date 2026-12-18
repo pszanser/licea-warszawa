@@ -1,6 +1,7 @@
 """Wyniki zakwalifikowanych z 20 lipca. Migawka oferty zachowuje majowe odniesienia."""
 
 from hashlib import sha256
+import logging
 from pathlib import Path
 import re
 import unicodedata
@@ -52,11 +53,23 @@ def _z_kluczem(dane: pd.DataFrame, grupa: str) -> pd.DataFrame:
     )
 
 
+def uzupelnij_kolumny_progow(klasy: pd.DataFrame) -> pd.DataFrame:
+    """Przywraca puste kolumny historyczne pomijane przy eksporcie jednego rocznika."""
+    pola = (
+        "Prog_min_klasa",
+        "Prog_min_szkola",
+        "threshold_year",
+        "Prog_szkola_threshold_year",
+    )
+    braki = {pole: float("nan") for pole in pola if pole not in klasy}
+    return klasy.assign(**braki) if braki else klasy
+
+
 def porownaj_grupy(oferta: pd.DataFrame, miasto: pd.DataFrame) -> pd.DataFrame:
     """Łączy 1:1, pozostawiając wszystkie wiersze bez pary po obu stronach."""
     if miasto["Prog_min_klasa"].isna().any() or miasto["Lp"].duplicated().any():
         raise ValueError("Brak minimum lub powtórzona pozycja w wynikach miasta.")
-    pzo = _z_kluczem(oferta, "OddzialNazwaPzo")
+    pzo = _z_kluczem(uzupelnij_kolumny_progow(oferta), "OddzialNazwaPzo")
     pzo["Odniesienie"] = pzo["Prog_min_klasa"].fillna(pzo["Prog_min_szkola"])
     pzo["RokOdniesienia"] = pzo["threshold_year"].where(
         pzo["Prog_min_klasa"].notna(), pzo["Prog_szkola_threshold_year"]
@@ -198,5 +211,15 @@ def dolacz_wyniki(
 def z_wynikami(klasy: pd.DataFrame, rok: int | None) -> pd.DataFrame:
     """Dodaje wyniki do mapy i wykresów tylko dla wybranej oferty PZO."""
     if rok == 2026 and "OddzialNazwaPzo" in klasy:
-        return dolacz_wyniki(klasy, wczytaj_wyniki())[0]
+        try:
+            wyniki = wczytaj_wyniki()
+        except (OSError, ValueError) as blad:
+            logging.getLogger(__name__).warning(
+                "Raport miasta z %s jest niedostępny lub nie przeszedł weryfikacji. "
+                "Korzystam z danych historycznych bez wyników lipcowych. %s",
+                DATA_WYNIKOW,
+                blad,
+            )
+            return klasy
+        return dolacz_wyniki(klasy, wyniki)[0]
     return klasy

@@ -15,8 +15,35 @@ from scripts.visualization.generate_map import (
     get_default_year,
     get_language_filter_options_from_dataframe,
     get_subjects_from_dataframe,
+    load_classes_data,
+    prog_filtra_punktow,
     select_school_classes_for_year,
 )
+
+
+def test_jeden_rocznik_bez_kolumny_progu_klasy_zachowuje_minimum_szkoly(tmp_path):
+    plik = tmp_path / "oferta.xlsx"
+    pd.DataFrame({"year": [2026, 2026], "Prog_min_szkola": [155.0, None]}).to_excel(
+        plik, sheet_name="classes", index=False
+    )
+    klasy = load_classes_data(plik, 2026)
+    assert klasy["Prog_min_klasa"].isna().all()
+    assert klasy["threshold_year"].isna().all()
+    assert klasy["Prog_min_szkola"].dropna().tolist() == [155]
+    assert klasy["Prog_szkola_threshold_year"].isna().all()
+
+
+def test_filtr_i_legenda_mapy_odnosza_sie_do_tego_samego_minimum():
+    klasy = pd.DataFrame(
+        {"Prog_min_szkola": [155, 175, 180], "Minimum2026": [172.3, 201, None]}
+    )
+    assert prog_filtra_punktow(klasy) == ("Minimum2026", "minimum klasy (20.07.2026)")
+    wynik = apply_filters_to_classes(klasy, [], [], None, 170, 200)
+    assert wynik.index.tolist() == [0]
+    historia = klasy.drop(columns="Minimum2026")
+    assert prog_filtra_punktow(historia) == ("Prog_min_szkola", "minimum szkoły")
+    wynik = apply_filters_to_classes(historia, [], [], None, 170, 200)
+    assert wynik.index.tolist() == [1, 2]
 
 
 def test_samodzielna_mapa_uzywa_tylko_rocznika_aplikacji(monkeypatch):

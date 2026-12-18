@@ -186,6 +186,12 @@ wykresy w `results/`. Bez `--year` wykresy korzystają z tego samego rocznika
 co mapa. Obecnie to oficjalna oferta 2026. Przy porównywaniu roczników
 zachowaj kopie PNG, bo nazwy plików są wspólne.
 
+Audyt wymaga pliku `data/raw/2026/minimalna_liczba_punktow_zakwalifikowani_2026.xlsx`.
+Mapa i wykresy dla 2026 r. sprawdzają sumę SHA-256 tego raportu. Jeśli go brakuje
+lub suma się różni, wypisują ostrzeżenie i korzystają ze starszych progów ze
+skoroszytu. Wtedy filtr punktów na mapie dotyczy minimum szkoły. Z potwierdzonym
+raportem dotyczy minimum zakwalifikowanych do klasy 20 lipca 2026 r.
+
 Przy odczycie starszej migawki aplikacja i wykresy odtwarzają flagi przedmiotów
 z opisów rozszerzeń. W maju kolumna `wos` pomijała pełną nazwę przedmiotu,
 a `historia` obejmowała również samą historię sztuki. W ofercie PZO profil

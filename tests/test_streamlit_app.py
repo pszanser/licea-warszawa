@@ -1,7 +1,11 @@
 """Przejście przez interfejs na wersjonowanym skoroszycie, bez Google Maps."""
 
+from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
+import pandas as pd
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 APLIKACJA = (
@@ -15,6 +19,51 @@ def _sprawdz_wynik(app: AppTest, oczekiwane: list[str]) -> None:
     assert not app.exception
     assert not app.error
     assert [miara.value for miara in app.metric[:4]] == oczekiwane
+
+
+def _sprawdz_ranking_szkol(app: AppTest, plik: bytes) -> None:
+    """Porównuje ekran i eksport z ocenionymi klasami oraz sekcją Warto sprawdzić."""
+    arkusze = pd.read_excel(BytesIO(plik), sheet_name=None)
+    ranking = arkusze["Szkoly"].set_index("Szkoła")
+    klasy = arkusze["Klasy"]
+    ocenione = klasy["NazwaSzkoly"].value_counts()
+    pozostale = arkusze["Warto sprawdzić"]["NazwaSzkoly"].value_counts()
+    assert set(ranking.index) == set(ocenione.index)
+    assert ranking["Ocenione klasy"].eq(ocenione).all()
+    razem = ocenione.add(pozostale, fill_value=0)
+    assert ranking["Pasujące klasy"].eq(razem.loc[ranking.index]).all()
+    assert ranking["Pasujące klasy"].gt(ranking["Ocenione klasy"]).any()
+    najlepsze = klasy.loc[klasy.groupby("NazwaSzkoly")["FitScore"].idxmax()]
+    assert (
+        ranking["Najlepsza klasa"]
+        .eq(najlepsze.set_index("NazwaSzkoly")["OddzialNazwa"])
+        .all()
+    )
+    ekran = next(t.value for t in app.dataframe if "Ocenione klasy" in t.value)
+    pola = ["Pasujące klasy", "Ocenione klasy", "Najlepsza klasa"]
+    pd.testing.assert_frame_equal(
+        ekran.set_index("Szkoła")[pola], ranking.head(20)[pola], check_dtype=False
+    )
+
+
+def test_filtr_wos_nie_przenosi_zaznaczenia_na_inna_klase(monkeypatch):
+    """Odtwarza kliknięcie drugiego wiersza przed zmianą filtra i po niej."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60).run()
+    wybor = {"selection": {"rows": [1], "columns": [], "cells": []}}
+    app.session_state[app.dataframe[0].key] = wybor
+    app.run()
+    assert app.button(key="dodaj_lista_2026_53984")
+
+    app.multiselect(key="wanted_subjects").set_value(["wos"]).run()
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 129
+    assert not any(str(b.key).startswith("dodaj_lista_") for b in app.button)
+    app.session_state[app.dataframe[0].key] = wybor
+    app.run()
+    app.button(key="dodaj_lista_2026_54088").click().run()
+    assert not app.exception
+    assert app.multiselect(key="wybor_klas_2026").value == ["54088"]
 
 
 def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):
@@ -45,6 +94,7 @@ def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):
     app.multiselect(key="avoided_subjects").set_value(["matematyka"]).run()
     _sprawdz_wynik(app, ["0", "0", "0", "0"])
     assert not app.dataframe
+    assert any("Żadne klasy" in w.value for w in app.warning)
     app.button(key="reset_filters").click().run()
     _sprawdz_wynik(app, pelny_wynik)
 
@@ -55,7 +105,8 @@ def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):
     }
     app.run()
     assert app.session_state["fit_start_point"]["lat"] == 52.2297
-    app.number_input(key="fit_points").set_value(160.05).run()
+    with patch.object(st, "download_button", wraps=st.download_button) as pobrania:
+        app.number_input(key="fit_points").set_value(160.05).run()
     assert not app.exception
     wyniki = next(t.value for t in app.dataframe if "Margines pkt" in t.value.columns)
     assert (wyniki["Próg"] + wyniki["Margines pkt"]).dropna().round(2).eq(160.05).all()
@@ -67,6 +118,12 @@ def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):
         if "Odległość km" in t.value and "Zasady" in t.value
     )
     assert not inne.empty and not inne["Zasady"].eq("Skala 0–200").any()
+    pobierz = next(
+        wywolanie.kwargs["data"]
+        for wywolanie in pobrania.call_args_list
+        if wywolanie.kwargs.get("key") == "download_fit_2026"
+    )
+    _sprawdz_ranking_szkol(app, pobierz())
     app.slider(key="fit_weight_admission").set_value(0).run()
     assert not app.exception
     assert not any(
@@ -117,6 +174,9 @@ def test_link_porownania_filtry_roczniki_i_reset(monkeypatch):
     app.multiselect(key="wanted_subjects").set_value(["matematyka"]).run()
     app.multiselect(key="avoided_subjects").set_value(["matematyka"]).run()
     assert not app.exception
+    assert not any(
+        w.value.startswith(("Brak klas", "Żadne klasy")) for w in app.warning
+    )
     assert app.multiselect(key="wybor_klas_2026").value == ["54175", "53591"]
     app.button(key="reset_filters").click().run()
     assert app.query_params["klasa"] == ["54175", "53591"]

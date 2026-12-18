@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 from scripts.config.constants import ALL_SUBJECTS as SUBJECTS
 from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
 from scripts.data_processing.wyniki_2026 import z_wynikami
+from scripts.visualization.generate_map import wybierz_rocznik_z_historia
 from scripts.visualization.tabele import rok_oferty
 from scripts.visualization.plots import (
     heat_pairs,
@@ -79,14 +80,14 @@ def load_excel_data(xls_path: Path, year: int | None = None):
         "schools" if "schools" in excel_file_handle.sheet_names else "szkoly"
     )
 
-    df_klasy = pd.read_excel(excel_file_handle, classes_sheet)
-    if selected_year is not None and "year" in df_klasy.columns:
-        df_klasy = df_klasy[df_klasy["year"].eq(selected_year)].copy()
+    df_klasy = wybierz_rocznik_z_historia(
+        pd.read_excel(excel_file_handle, classes_sheet), selected_year
+    )
     df_klasy["RankingPoz"] = pd.to_numeric(df_klasy["RankingPoz"], errors="coerce")
     try:
-        df_szkoly = pd.read_excel(excel_file_handle, schools_sheet)
-        if selected_year is not None and "year" in df_szkoly.columns:
-            df_szkoly = df_szkoly[df_szkoly["year"].eq(selected_year)].copy()
+        df_szkoly = wybierz_rocznik_z_historia(
+            pd.read_excel(excel_file_handle, schools_sheet), selected_year
+        )
     except Exception as e:
         print(
             f"Ostrzeżenie: Nie udało się wczytać arkusza szkół z pliku {xls_path}. {e}"

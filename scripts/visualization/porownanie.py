@@ -45,6 +45,13 @@ def identyfikatory_klas(klasy: pd.DataFrame, rok: int) -> pd.Series:
     return ident
 
 
+def klucz_tabeli_klas(widok: str, klasy: pd.DataFrame) -> str:
+    """Unieważnia zaznaczenie pozycyjne, gdy zmieni się skład lub kolejność klas."""
+    identyfikatory = klasy["IdPorownania"].fillna("").str.cat(sep="\n")
+    skrot = sha256(identyfikatory.encode("utf-8")).hexdigest()[:16]
+    return f"{widok}_{skrot}"
+
+
 def sprawdz_wybor(wybor: list[str], dostepne: set[str]) -> list[str]:
     """Odrzuca obce identyfikatory oraz duplikaty z zachowaniem kolejności."""
     return list(dict.fromkeys(k for k in wybor if k in dostepne))[:LIMIT_KLAS]

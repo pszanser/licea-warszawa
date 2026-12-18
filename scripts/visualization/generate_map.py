@@ -19,7 +19,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts.config.constants import ALL_SUBJECTS
 from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
-from scripts.data_processing.wyniki_2026 import ZWYKLA_SKALA, z_wynikami
+from scripts.data_processing.wyniki_2026 import (
+    DATA_WYNIKOW,
+    ZWYKLA_SKALA,
+    uzupelnij_kolumny_progow,
+    z_wynikami,
+)
 from scripts.pipeline import (
     ascii_key,
     extract_class_type,
@@ -538,6 +543,15 @@ def uzgodnij_historie_szkol(dane: pd.DataFrame) -> pd.DataFrame:
     return wynik
 
 
+def wybierz_rocznik_z_historia(dane: pd.DataFrame, rok: int | None) -> pd.DataFrame:
+    """Uzgadnia tożsamość szkoły przed odcięciem danych poprzedniego rocznika."""
+    if rok == 2026:
+        dane = uzgodnij_historie_szkol(dane)
+    if rok is not None and "year" in dane:
+        return dane.loc[dane["year"].eq(rok)].copy()
+    return dane
+
+
 def load_school_data(excel_path: Path, year: int | None = None) -> pd.DataFrame | None:
     """
     Wczytuje dane szkół z arkusza 'szkoly' w podanym pliku Excel.
@@ -545,11 +559,9 @@ def load_school_data(excel_path: Path, year: int | None = None) -> pd.DataFrame 
     """
     try:
         sheet = _sheet_name(excel_path, "schools", "szkoly")
-        df = pd.read_excel(excel_path, sheet_name=sheet)
-        if year == 2026:
-            df = uzgodnij_historie_szkol(df)
-        if year is not None and "year" in df.columns:
-            df = df[df["year"] == year].copy()
+        df = wybierz_rocznik_z_historia(
+            pd.read_excel(excel_path, sheet_name=sheet), year
+        )
 
         required_cols = [
             "SzkolaLat",
@@ -594,11 +606,10 @@ def load_classes_data(excel_path: Path, year: int | None = None) -> pd.DataFrame
     """
     try:
         sheet = _sheet_name(excel_path, "classes", "klasy")
-        df = pd.read_excel(excel_path, sheet_name=sheet)
-        if year == 2026:
-            df = uzgodnij_historie_szkol(df)
-        if year is not None and "year" in df.columns:
-            df = df[df["year"] == year].copy()
+        df = wybierz_rocznik_z_historia(
+            pd.read_excel(excel_path, sheet_name=sheet), year
+        )
+        df = uzupelnij_kolumny_progow(df)
         if "TypOddzialu" not in df.columns and "OddzialNazwa" in df.columns:
             df["TypOddzialu"] = df["OddzialNazwa"].apply(extract_class_type)
         uzupelnij_rozszerzenia(df)
@@ -693,6 +704,13 @@ def language_filter_matches(
     return False
 
 
+def prog_filtra_punktow(klasy: pd.DataFrame) -> tuple[str, str]:
+    """Zwraca kolumnę i podpis tego samego minimum dla filtra i legendy mapy."""
+    if "Minimum2026" in klasy:
+        return "Minimum2026", f"minimum klasy ({DATA_WYNIKOW})"
+    return "Prog_min_szkola", "minimum szkoły"
+
+
 def apply_filters_to_classes(
     df_classes_raw: pd.DataFrame,
     wanted_subjects: list[str] | None,
@@ -739,7 +757,7 @@ def apply_filters_to_classes(
             )
 
     if min_class_points is not None or max_class_points is not None:
-        prog = "Minimum2026" if "Minimum2026" in df_filtered else "Prog_min_szkola"
+        prog, _ = prog_filtra_punktow(df_filtered)
         if prog not in df_filtered:
             report_warning_callback(f"Brak kolumny {prog} do filtrowania punktów.")
         else:
@@ -1199,14 +1217,11 @@ def main():
             )
         if max_ranking_poz is not None:
             filters_info_html_str += f"Ranking TOP: {max_ranking_poz}<br>"
+        _, podpis = prog_filtra_punktow(df_filtered_classes)
         if min_class_points is not None:
-            filters_info_html_str += (
-                f"Dolna granica minimum szkoły: {min_class_points}<br>"
-            )
+            filters_info_html_str += f"Dolna granica {podpis}: {min_class_points}<br>"
         if max_class_points is not None:
-            filters_info_html_str += (
-                f"Górna granica minimum szkoły: {max_class_points}<br>"
-            )
+            filters_info_html_str += f"Górna granica {podpis}: {max_class_points}<br>"
     else:
         map_output_file = RESULTS_DIR / MAP_OUTPUT_FILENAME
         filters_info_html_str = "Brak aktywnych filtrów.<br>"
