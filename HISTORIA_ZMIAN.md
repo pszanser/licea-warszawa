@@ -7,6 +7,9 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 - **Porównaj** do pięciu klas z jednego rocznika. Zobacz obok siebie rozszerzenia,
   języki, miejsca, punktowane przedmioty i dojazd. Udostępnij link lub pobierz
   Excel bez adresu i punktów ucznia.
+- **Zapytaj AI** w porównywarce przygotowuje pytanie z wybranymi klasami,
+  źródłami i linkiem. Możesz je przeczytać, skopiować i wkleić do swojego czatu.
+  Aplikacja sama nie wysyła niczego do AI.
 - Po zmianie listy lub kolejności klas zaznaczenie w tabeli znika. Działa to
   także przy powtarzających się wpisach w archiwalnym pliku z 2025 r.
   Klasy dodane do porównania pozostają widoczne nawet przy pustych wynikach wyszukiwania.

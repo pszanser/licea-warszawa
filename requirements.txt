@@ -1,6 +1,8 @@
 # Aplikacja i przetwarzanie danych (Python >= 3.11)
 streamlit==1.68.0
 streamlit-folium==0.28.1
+mcp==2.3.0
+pydantic==2.14.4
 folium==1.0.0
 altair==6.4.0
 pandas==3.1.2

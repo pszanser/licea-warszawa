@@ -1,11 +1,3 @@
-import streamlit as st
-
-st.set_page_config(
-    page_title="Mapa szkół średnich - Warszawa i okolice",
-    page_icon="🏫",
-    layout="wide",
-)
-
 import logging
 import sys
 import os
@@ -18,7 +10,7 @@ from matplotlib.figure import Figure
 import folium
 from folium.plugins import Fullscreen, LocateControl, HeatMap
 from folium.utilities import JsCode
-from streamlit_folium import st_folium
+import streamlit as st
 
 logger = logging.getLogger(__name__)
 
@@ -1501,6 +1493,8 @@ W zakładce **Porównaj** wpisz nazwę szkoły lub kod klasy. Możesz też wybra
 klasę pod mapą. Dodaj do pięciu grup. Filtry zmieniają listę podpowiedzi,
 a zaznaczone klasy zostają do czasu wyczyszczenia porównania.
 Przycisk **Udostępnij** tworzy link zawierający tylko rok i wybrane klasy.
+**Zapytaj AI** przygotowuje pytanie z danymi tych klas do wklejenia w Twoim czacie.
+Nie musisz zakładać konta w GitHubie ani podłączać dodatkowych usług.
 
 **5. Zachowaj wyniki**
 
@@ -1542,6 +1536,14 @@ def resetuj_filtry() -> None:
 
 def main():
     """Wyświetla szkoły i klasy dla wybranego naboru."""
+    st.set_page_config(
+        page_title="Mapa szkół średnich - Warszawa i okolice",
+        page_icon="🏫",
+        layout="wide",
+    )
+    # Zarejestruj komponent po uruchomieniu sesji Streamlit.
+    from streamlit_folium import st_folium
+
     # Streamlit 1.68 podczas przeliczania zostawia poprzedni przycisk aktywny.
     # Udostępniamy go dopiero z aktualną funkcją generującą plik.
     st.html("""
@@ -2507,9 +2509,8 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-st.markdown(
-    """
+    st.markdown(
+        """
     <div style='text-align: right; margin-top: 40px; font-size: 15px;'>
         Trzymam kciuki za wszystkich uczniów klas 8 i ich rodziców. Pozdrawiam, Piotr Szanser
         <a href="https://www.linkedin.com/in/pszanser/" target="_blank" style="text-decoration: none;">
@@ -2517,5 +2518,10 @@ st.markdown(
         </a>
     </div>
     """,
-    unsafe_allow_html=True,
-)
+        unsafe_allow_html=True,
+    )
+else:
+    # CLI importuje aplikację ASGI raz. Dla każdej sesji wykonuje widok jako __main__.
+    from scripts.asystent.serwer import cykl_zycia, transport
+
+    app = st.App(Path(__file__).resolve(), routes=transport.routes, lifespan=cykl_zycia)
