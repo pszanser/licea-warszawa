@@ -77,19 +77,19 @@ def _pokaz_instrukcje(rok: int) -> None:
                 "W Claude Code możesz sprawdzić stan połączenia poleceniem /mcp."
             )
 
-        st.markdown(f"**Sprawdź połączenie · {rok}**")
+        st.markdown(f"**Zacznij rozmowę · oferta {rok}**")
         st.code(
-            f"Użyj Licea Warszawa. Ile klas z rozszerzonym WOS-em w {rok} r. "
-            "miało minimum do 170 pkt w skali 0–200? Podaj liczbę szkół, "
-            "źródło, datę i link do porównania trzech przykładów.",
+            f"Użyj Licea Warszawa. Pomóż mi wybrać liceum na podstawie oferty z {rok} r. "
+            "Nie wiem, od czego zacząć.",
             language=None,
             wrap_lines=True,
         )
         st.caption(
-            "Sprawdź, czy czat skorzystał z Licea Warszawa "
-            f"i czy link otwiera trzy klasy z {rok} r."
+            "Na początek wystarczą ulubione przedmioty lub dzielnica. "
+            "Nie musisz jeszcze znać liczby punktów."
         )
-        with st.expander("Zapytaj też o rozszerzenia i punkty"):
+        with st.expander("Jak zawęzić wybór w tej samej rozmowie?"):
+            st.write("Dopisz swoje wymagania. Możesz zmienić te przykłady.")
             st.code(
                 f"Znajdź w ofercie {rok} klasy z rozszerzoną matematyką bez fizyki "
                 "w TOP 50 warszawskich liceów. Oddziel opcje do wyboru od stałych "
@@ -98,11 +98,23 @@ def _pokaz_instrukcje(rok: int) -> None:
                 wrap_lines=True,
             )
             st.code(
-                f"Dla przykładowych 165 pkt pokaż klasy z matematyką z {rok} r., "
-                "w których minimum różniło się o najwyżej 5 pkt. Ile jest takich klas? "
-                "Porównaj trzy najbliższe wyniki. Pomiń inne skale punktowe.",
+                f"Zachowaj te kryteria. Dla przykładowych 165 pkt pokaż klasy z {rok} r., "
+                "w których minimum różniło się o najwyżej 5 pkt. Ile jest takich grup? "
+                "Pomiń inne skale punktowe. Daj link do porównania trzech najbliższych wyników.",
                 language=None,
                 wrap_lines=True,
+            )
+        with st.expander("Sprawdź połączenie na przykładzie z WOS-em"):
+            st.code(
+                f"Użyj Licea Warszawa. Ile klas z rozszerzonym WOS-em w {rok} r. "
+                "miało minimum do 170 pkt w skali 0–200? Podaj liczbę szkół, "
+                "źródło, datę i link do porównania trzech przykładów.",
+                language=None,
+                wrap_lines=True,
+            )
+            st.caption(
+                "Wklej pytanie w nowej rozmowie. Sprawdź, czy czat użył Licea Warszawa "
+                f"i czy link otwiera trzy klasy z {rok} r."
             )
     st.markdown(
         "**Bez konfiguracji** · W zakładce **Porównaj** wybierz od 1 do 5 klas. "

@@ -7,6 +7,10 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 - **Połącz ze swoim AI** na mapie i w porównywarce pokazuje, jak wyszukiwać
   klasy w ChatGPT lub Claude. Skopiuj adres i pytanie dla wybranego roku.
   Agentowi na komputerze możesz przekazać jeden link z instrukcją.
+- **Nie wiesz, od czego zacząć?** Poproś czat o pomoc w wyborze liceum.
+  Możesz zacząć od zainteresowań i dzielnicy, bez punktów. Przy pustej
+  liście sprawdzisz, co da zmiana jednego warunku. Przy progu punktowym
+  zobaczysz też, dla ilu grup brakowało porównywalnego wyniku.
 - **Matematyka bez fizyki?** W ofercie 2026 uwzględniamy wybór rozszerzeń
   w Witkacym i Czarnieckim. Przy rozbieżnościach w ofercie Dąbrowskiego,
   Żmichowskiej i Limanowskiego pokazujemy, co sprawdzić w szkole.

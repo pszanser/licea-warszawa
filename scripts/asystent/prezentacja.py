@@ -104,6 +104,18 @@ def _wspolny_wybor(wpisy: list[dict[str, object]]) -> dict[str, object]:
     return {"wybor_rozszerzen": wybor}
 
 
+def _wydziel_wynik_odrebny(wpis: dict[str, object]) -> None:
+    """W compact zachowuje wynik źródłowy poza polami porównywanymi w skali 0–200."""
+    if wpis["punktacja"] == ZWYKLA_SKALA:
+        return
+    pola = ("minimum_klasy", "mediana_klasy", "maksimum_klasy", "opis_maksimum")
+    odrebny = {p: wpis[p] for p in pola if wpis.get(p) is not None}
+    if odrebny:
+        wpis["wynik_odrebny"] = odrebny
+        for pole in odrebny:
+            wpis[pole] = None
+
+
 def szkoly_z_klasami(klasy: pd.DataFrame) -> list[dict[str, object]]:
     """Grupuje tylko bieżącą stronę, bez powtarzania adresów i nazw dla każdej klasy."""
     wynik = []
@@ -123,6 +135,9 @@ def szkoly_z_klasami(klasy: pd.DataFrame) -> list[dict[str, object]]:
             }
             if k["Zasady"] != ZWYKLA_SKALA:
                 wpis["punktacja"] = k["Zasady"]
+                if pd.notna(k["TypOddzialu"]):
+                    wpis["typ_oddzialu"] = k["TypOddzialu"]
+                _wydziel_wynik_odrebny(wpis)
             wpisy.append(wpis)
         wynik.append(
             {
@@ -201,6 +216,7 @@ def porownanie_strukturalne(
                 else None
             ),
         }
+        _wydziel_wynik_odrebny(dane)
         if not tylko_progi:
             jezyki = language_options_for_row(klasa)
             dane.update(opis_profilu(klasa))

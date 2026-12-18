@@ -1,9 +1,47 @@
 # Jak zapytać o szkoły i klasy
 
+**Dopiero zaczynasz?** [Zobacz, jak może wyglądać pierwsza rozmowa](#od-czego-zacząć).
 **Masz już wybrane klasy?** Skopiuj pytanie z porównywarki.
 **Chcesz, żeby czat sam je znalazł?** Przejdź do
 [instrukcji połączenia](#połącz-ze-swoim-ai) lub
 [przekaż link agentowi na komputerze](#agent-na-komputerze-np-claude-code).
+
+## Od czego zacząć
+
+Po [podłączeniu Licea Warszawa](#połącz-ze-swoim-ai) otwórz nową rozmowę.
+Możesz zacząć bez listy szkół i bez punktów. Wystarczy jedno zdanie.
+
+> Użyj Licea Warszawa. Pomóż mi wybrać liceum na podstawie oferty z 2026 r.
+> Nie wiem, od czego zacząć.
+
+Czat może najpierw zapytać o zainteresowania i okolicę. Odpowiadaj własnymi
+słowami. Jeśli wiesz, czego szukasz, przejdź od razu do konkretów.
+
+> Szukamy liceum na Mokotowie. Matematyka ma być rozszerzona, fizyka nie.
+> Ile mamy opcji? Daj mapę.
+
+W ofercie 2026 są **44 grupy w 13 liceach** z takim zestawem filtrów.
+[Zobacz je na mapie](https://licea-warszawa.streamlit.app/?rok=2026&szukaj=1&rozszerzenia=matematyka&bez_rozszerzen=fizyka&dzielnica=Mokot%C3%B3w&typ_szkoly=liceum).
+Warianty językowe jednego oddziału mogą występować osobno. Jeśli brak fizyki
+jest warunkiem wyboru, poproś o odróżnienie [potwierdzonych zasad od samej listy w ofercie](profile-klas.md).
+
+Gdy masz już orientacyjny wynik, w tej samej rozmowie możesz dopisać kolejne zdanie.
+
+> A w ilu z tych grup minimum było w granicach pięciu punktów od 165?
+> Pokaż trzy najbliższe i daj link do porównania.
+
+W [wynikach kwalifikacji z 20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1)
+porównywalne minima miało 30 z 44 grup. Dla **10 grup w 5 liceach** wyniosły
+od 160 do 170 pkt włącznie. [Porównaj trzy najbliższe](https://licea-warszawa.streamlit.app/?rok=2026&klasa=54493&klasa=54490&klasa=54248).
+To wyniki przed potwierdzeniem woli przyjęcia. Nie mówią, ile punktów wystarczy
+w kolejnym naborze.
+
+**Co zrobić, jeśli lista jest pusta?** Powiedz, co musi zostać. Na przykład
+„Zostajemy w Ursusie. Zrezygnuj tylko z rankingu”. Możesz też poprosić czat,
+żeby pokazał, jak zmieni się liczba grup po zmianie jednego warunku.
+
+Nie podawaj imienia, adresu domowego i danych ze świadectwa. Dojazd
+sprawdź samodzielnie na mapie. Wyszukiwarka nie wylicza czasu podróży w czacie.
 
 ## Bez konfiguracji
 
@@ -47,7 +85,7 @@ takie jak rok, rozszerzenie i dzielnica. Pomiń dane osobowe dziecka.
 3. Przeczytaj ostrzeżenie. Jeśli ufasz serwerowi, potwierdź i wybierz
    **Create as a plugin**. Sprawdź listę sześciu funkcji tylko do odczytu.
 4. Otwórz utworzoną wtyczkę i kliknij **+**, żeby ją zainstalować. W nowej rozmowie
-   wpisz **@**, wybierz **Licea Warszawa** i wklej [pytanie próbne](#sprawdź-połączenie).
+   wpisz **@**, wybierz **Licea Warszawa** i [zacznij rozmowę](#od-czego-zacząć).
 
 Nie widzisz opcji dodania serwera? Zależy ona od planu i uprawnień.
 Na koncie Business może to zrobić właściciel lub administrator.
@@ -67,7 +105,7 @@ i [dostęp do własnych serwerów](https://help.openai.com/en/articles/12584461-
 3. Sprawdź nazwę połączenia. W polu **Sign-in method** wybierz **No sign-in**
    (bez logowania) i kliknij **Add**.
 4. W nowej rozmowie kliknij **+ → Connectors**, włącz dodane połączenie
-   i wklej [pytanie próbne](#sprawdź-połączenie).
+   i [zacznij rozmowę](#od-czego-zacząć).
 
 Na tym samym koncie połączenie jest dostępne także w Claude Desktop.
 W planie Free można mieć jedno własne połączenie. Jeśli jest już zajęte,
@@ -78,7 +116,9 @@ możesz skorzystać z **Zapytaj AI** bez usuwania go.
 
 ### Sprawdź połączenie
 
-W nowej rozmowie z włączonym połączeniem zapytaj o dane, których nie wklejasz do czatu.
+Samo powitanie nie wymaga jeszcze sięgnięcia do danych. Żeby sprawdzić
+połączenie, w nowej rozmowie z włączonym Licea Warszawa wklej pytanie z okna
+**Połącz ze swoim AI → Sprawdź połączenie na przykładzie z WOS-em**.
 
 > Użyj Licea Warszawa. Ile klas z rozszerzonym WOS-em w 2026 r. miało minimum do
 > 170 pkt w skali 0–200? Podaj liczbę szkół, źródło, datę i link do porównania
@@ -193,10 +233,10 @@ danych ani drugiego serwera sieciowego na potrzeby aplikacji.
 
 3. Python czyta te same pliki co mapa i korzysta z jej filtrów oraz identyfikatorów.
    Pierwszy odczyt ładuje rocznik do pamięci. Zmiana pliku odświeża pamięć.
-   Dla powyższych kryteriów w wersji z grudnia 2026 r. pasuje 98 klas w 51 szkołach.
-   Pierwsza strona zawiera trzy klasy. Parametr `pomin` pozwala przejść do następnej strony.
+   Dla powyższych kryteriów w wersji z grudnia 2026 r. pasuje 98 grup w 51 szkołach.
+   Pierwsza strona zawiera trzy grupy. Parametr `pomin` pozwala przejść do następnej strony.
 4. Klient może przekazać identyfikatory do `porownaj_klasy`. Wynikiem jest m.in.
-   [link otwierający trzy przykładowe klasy z WOS-em](https://licea-warszawa.streamlit.app/?rok=2026&klasa=53971&klasa=54277&klasa=53727).
+   [link otwierający trzy klasy z pierwszej strony](https://licea-warszawa.streamlit.app/?rok=2026&klasa=53637&klasa=53638&klasa=54433).
    Link zawiera tylko rok i identyfikatory klas. Nie przenosi sesji ani filtrów.
 
 | Funkcja | Wynik |

@@ -43,15 +43,24 @@ def test_szkola_po_numerze_skrocie_i_nazwisku(rok, witkacy, dabrowski, zmichowsk
         ("Witkacy", witkacy),
         ("LXIV LO", witkacy),
         ("64 LO", witkacy),
+        ("64 LO Witkacy", witkacy),
         ("37 LO", dabrowski),
         ("LO nr 37", dabrowski),
+        ("37 LO Dąbrowskiego", dabrowski),
+        ("XXXVII LO im. Dąbrowskiego", dabrowski),
         ("XXXVII LO", dabrowski),
         ("Żmichowska", zmichowska),
+        ("15 LO Żmichowska", zmichowska),
         ("XV LO", zmichowska),
     ]:
         trafienia = znajdz_szkoly(rok=rok, filtry=Filtry(szkola=tekst))
         assert [s["id_szkoly"] for s in trafienia["szkoly"]] == [ident]
         assert parse_qs(urlsplit(trafienia["mapa"]).query)["szkola"] == [ident]
+    bledny = znajdz_szkoly(rok=rok, filtry=Filtry(szkola="37 LO Witkacy"))
+    assert not bledny["szkoly"] and bledny["mapa"] is None
+    for patron in ("Batory", "Hoffmanowa"):
+        wynik = znajdz_szkoly(rok=rok, filtry=Filtry(szkola=patron))
+        assert wynik["liczba_szkol"] == 1
 
 
 def test_top_50_w_jednym_wywolaniu_i_lekki_tekst():
@@ -261,6 +270,24 @@ def test_punkty_margines_znak_roznicy_i_braki():
     assert wynik["roznica_mediana"].iloc[1] == -1
     assert pd.isna(wynik["roznica_mediana"].iloc[3])
     assert "pasmo" not in dane
+
+
+@pytest.mark.parametrize(
+    "punkty,margines,pasmo,roznica",
+    [
+        (164.9500001, 0, "powyzej", 0.0000001),
+        (164.95000000001, 0, "powyzej", 0.00000000001),
+        (164.9499999, 0, "ponizej", -0.0000001),
+        (165, 0.05, "w_marginesie", 0.05),
+        (164.90, 0.05, "w_marginesie", -0.05),
+    ],
+)
+def test_punkty_tuz_przy_granicy_pasma(punkty, margines, pasmo, roznica):
+    """Granica należy do pasma, a bliska, lecz różna liczba pozostaje różna."""
+    wynik = dopasuj_klasy(punkty, filtry=Filtry(szkola="37 LO"), margines=margines)
+    grupa = next(k for k in wynik["klasy"] if k["id_klasy"] == "54468")
+    assert grupa["pasmo"] == pasmo
+    assert grupa["roznica_minimum"] == roznica
 
 
 def test_dopasuj_klasy_wynik_bez_danych_prywatnych_i_pusta_strona():

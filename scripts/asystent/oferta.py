@@ -1,6 +1,7 @@
 """Wyszukiwanie na migawce używanej przez mapę, niezależne od sesji Streamlit."""
 
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from threading import Lock
 from typing import Annotated, Literal
@@ -21,7 +22,11 @@ from scripts.data_processing.wyniki_2026 import (
     dolacz_wyniki,
     wczytaj_wyniki,
 )
-from scripts.pipeline import ascii_key
+from scripts.pipeline import (
+    LANGUAGE_DISPLAY_BY_TOKEN,
+    LANGUAGE_MATCH_ALIASES,
+    ascii_key,
+)
 from scripts.visualization.generate_map import (
     APP_DATA_FILE,
     apply_filters_to_classes,
@@ -47,8 +52,14 @@ class Filtry(BaseModel):
     """Warunki dla jednej klasy. Pomiń pola bez preferencji."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    typ_szkoly: Literal["liceum", "technikum", "branżowa"] | None = None
-    dzielnica: Tekst | None = None
+    typ_szkoly: Literal["liceum", "technikum", "branżowa"] | None = Field(
+        default=None,
+        description="Dla samych liceów podaj liceum. Bez tego filtra uwzględniamy wszystkie typy szkół.",
+    )
+    dzielnica: Tekst | None = Field(
+        default=None,
+        description="Dzielnica szkoły, np. Mokotów. Nie podawaj adresu ucznia.",
+    )
     szkola: Tekst | None = Field(
         default=None,
         description="Fragment nazwy, numer liceum (np. 37 LO, XXXVII LO), Witkacy lub id_szkoly z tego rocznika.",
@@ -56,16 +67,22 @@ class Filtry(BaseModel):
     rozszerzenia: list[Tekst] = Field(
         default_factory=list,
         max_length=6,
-        description="Wszystkie razem, np. matematyka, wos, historia sztuki. W potwierdzonej puli muszą zmieścić się w dozwolonym wyborze.",
+        description='Wszystkie razem. Dla mat-fiz podaj ["matematyka", "fizyka"]. W puli muszą zmieścić się w dozwolonym wyborze.',
     )
     bez_rozszerzen: list[Tekst] = Field(
         default_factory=list,
         max_length=6,
         description="Pomiń te przedmioty. Dopuszczaj klasę z wyborem, jeżeli da się ich uniknąć.",
     )
-    pierwszy_jezyk: Tekst | None = None
+    pierwszy_jezyk: Tekst | None = Field(
+        default=None,
+        description="I język obcy, np. angielski. Rozszerzenie podaj osobno.",
+    )
     poziom_pierwszego: Poziom | None = None
-    drugi_jezyk: Tekst | None = None
+    drugi_jezyk: Tekst | None = Field(
+        default=None,
+        description="II język obcy, np. hiszpański. Poziomy są dostępne tylko w 2026 r.",
+    )
     poziom_drugiego: Poziom | None = None
     ranking_do: int | None = Field(
         default=None,
@@ -73,7 +90,10 @@ class Filtry(BaseModel):
         le=1000,
         description="TOP N warszawskich liceów według Perspektyw. Najnowsza dostępna pozycja szkoły, rok_rankingu może się różnić od roku oferty.",
     )
-    minimum_od: Punkty | None = None
+    minimum_od: Punkty | None = Field(
+        default=None,
+        description="Dolna granica minimum klasy w roku oferty, wyłącznie skala 0–200.",
+    )
     minimum_do: Punkty | None = Field(
         default=None,
         description="Górna granica minimum klasy w roku oferty, wyłącznie skala 0–200.",
@@ -88,25 +108,47 @@ def _klucz(tekst: str) -> str:
     return wynik
 
 
-def _numer_liceum(tekst: str) -> str | None:
-    """Rozpoznaje numer podany przy LO. Nie zamienia dowolnych cyfr z nazwy."""
+_JEZYKI = {
+    _klucz(nazwa): LANGUAGE_DISPLAY_BY_TOKEN[kod]
+    for nazwa, kod in LANGUAGE_MATCH_ALIASES.items()
+}
+
+
+def _jezyk(nazwa: str | None) -> str | None:
+    """Rozpoznaje cały skrót lub nazwę bez utraty poziomu dopisanego w złym polu."""
+    if not nazwa:
+        return None
+    klucz = _klucz(nazwa).removeprefix("j ")
+    if klucz not in _JEZYKI:
+        raise ToolError(
+            "Wpisz jeden język w każdym polu. Poziom podaj osobno w poziom_pierwszego "
+            "lub poziom_drugiego dla oferty 2026. Znane języki to "
+            + ", ".join(sorted(LANGUAGE_DISPLAY_BY_TOKEN.values()))
+        )
+    return _JEZYKI[klucz]
+
+
+def _numer_liceum(tekst: str) -> tuple[str, str] | None:
+    """Rozpoznaje numer przy LO oraz ewentualny fragment nazwy po numerze."""
     wzor = r"([0-9]{1,3}|[ivxlcdm]+)"
     typ = r"(?:lo|liceum(?: ogolnoksztalcace)?)"
-    trafienie = re.fullmatch(rf"{wzor} *{typ}", tekst) or re.fullmatch(
-        rf"{typ} *(?:nr *)?{wzor}", tekst
+    trafienie = re.fullmatch(rf"{wzor} *{typ}(?: (.+))?", tekst) or re.fullmatch(
+        rf"{typ} *(?:nr *)?{wzor}(?: (.+))?", tekst
     )
     if not trafienie:
         return None
     numer = trafienie[1]
+    fragment = (trafienie[2] or "").removeprefix("im ")
     if not numer.isdigit():
-        return numer
+        return numer, fragment
     # Dla numerów od 1 do 999 wystarczają trzy pozycje dziesiętne.
     setki, dziesiatki, jednosci = map(int, numer.zfill(3))
-    return (
+    rzymski = (
         ("", "c", "cc", "ccc", "cd", "d", "dc", "dcc", "dccc", "cm")[setki]
         + ("", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc")[dziesiatki]
         + ("", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix")[jednosci]
     )
+    return rzymski, fragment
 
 
 def _szkola(klasy: pd.DataFrame, tekst: str) -> pd.Series:
@@ -115,15 +157,23 @@ def _szkola(klasy: pd.DataFrame, tekst: str) -> pd.Series:
         return klasy["source_school_id"].eq(tekst)
     klucz = _klucz(tekst)
     nazwy = klasy["KluczSzkoly"]
-    numer = _numer_liceum(klucz)
-    if numer is not None:
-        return nazwy.str.startswith((f"{numer} liceum ", f"{numer} lo "))
+    liceum = _numer_liceum(klucz)
+    if liceum is not None:
+        numer, klucz = liceum
+        pasujace = nazwy.str.startswith((f"{numer} liceum ", f"{numer} lo "))
+        if not klucz:
+            return pasujace
     maska = nazwy.str.contains(klucz, regex=False)
-    if klucz == "witkacy":
-        maska |= nazwy.str.contains("witkacego", regex=False)
+    patroni = {
+        "witkacy": "witkacego",
+        "batory": "batorego",
+        "hoffmanowa": "hoffmanowej",
+    }
+    if klucz in patroni:
+        maska |= nazwy.str.contains(patroni[klucz], regex=False)
     elif klucz.endswith(("ska", "cka")):
         maska |= nazwy.str.contains(klucz[:-1] + "iej", regex=False)
-    return maska
+    return maska & pasujace if liceum is not None else maska
 
 
 @lru_cache(maxsize=2)
@@ -161,6 +211,8 @@ def _wczytaj(
         )
         klasy.loc[wynik.isna(), "Zasady"] = BRAK_WYNIKU
     klasy["KluczSzkoly"] = klasy["NazwaSzkoly"].map(_klucz)
+    for kolumna in ("RankingPoz", "RankingRok"):
+        klasy[kolumna] = klasy[kolumna].astype("Int64")
     klasy["KluczDzielnicy"] = klasy["Dzielnica"].map(_klucz, na_action="ignore")
     # W archiwum sześć szkół ma różne dzielnice w ofertach klas. Wartość
     # szkoły nie może zależeć od pierwszej klasy na stronie wyszukiwania.
@@ -196,9 +248,12 @@ def tabele_porownania(rok: Rok, klasy: list[str]) -> tuple[pd.DataFrame, pd.Data
     if len(klasy) != len(set(klasy)):
         raise ToolError("Wybierz różne klasy.")
     dane, szczegoly = oferta(rok)
-    if not set(klasy).issubset(dane["IdPorownania"]):
+    znane = set(dane["IdPorownania"])
+    bledne = [str(i) for i, ident in enumerate(klasy, 1) if ident not in znane]
+    if bledne:
         raise ToolError(
-            "Nieznany identyfikator klasy dla tego rocznika. Użyj wyszukaj_klasy."
+            f"Brak klasy dla rocznika {rok} na pozycji {', '.join(bledne)} listy. "
+            "Pobierz id_klasy przez wyszukaj_klasy dla tego roku. Porównuj roczniki osobno."
         )
     return dane, zestawienie_klas(dane, klasy, szczegoly)
 
@@ -222,6 +277,7 @@ def nazwy_przedmiotow(klasy: pd.DataFrame, nazwy: list[str]) -> list[str]:
         return list(dict.fromkeys(dostepne[_klucz(nazwa)] for nazwa in nazwy))
     except KeyError:
         raise ToolError(
+            'Podaj każdy przedmiot osobno, np. ["matematyka", "fizyka"]. '
             "Wybierz rozszerzenia z listy " + ", ".join(przedmioty)
         ) from None
 
@@ -231,12 +287,94 @@ def filtruj(rok: Rok, filtry: Filtry) -> pd.DataFrame:
     return wyszukiwanie(rok, filtry)[1]
 
 
+def wskazowki_przy_braku(
+    rok: Rok,
+    warunki: Filtry,
+    klasy: pd.DataFrame,
+    wybierz_pasmo: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
+) -> dict[str, object]:
+    """Wyjaśnia pusty zbiór przed podziałem na strony. Nie zastępuje wyników innymi."""
+    if not klasy.empty:
+        return {}
+    if set(warunki.rozszerzenia) & set(warunki.bez_rozszerzen):
+        return {
+            "wskazowka": "Ten sam przedmiot jest wymagany i wykluczony. Ustal, czy ma być rozszerzeniem."
+        }
+    if warunki.typ_szkoly in {"technikum", "branżowa"} and warunki.ranking_do:
+        return {
+            "wskazowka": "Ranking dotyczy wyłącznie liceów warszawskich. Zapytaj, czy pominąć ranking."
+        }
+    # Każdą zmianę sprawdzamy osobno. Nie znosimy wykluczeń ani wymogów profilu.
+    warianty = []
+    for pole in ("dzielnica", "ranking_do", "poziom_drugiego", "poziom_pierwszego"):
+        if getattr(warunki, pole) is None:
+            continue
+        szersze = filtruj(rok, warunki.model_copy(update={pole: None}))
+        if szersze.empty:
+            continue
+        wariant = {
+            "pominiety_filtr": pole,
+            "liczba_klas": len(szersze),
+            "liczba_szkol": szersze["source_school_id"].nunique(),
+        }
+        if wybierz_pasmo:
+            w_pasmie = wybierz_pasmo(szersze)
+            wariant["liczba_klas_w_pasmie"] = len(w_pasmie)
+            wariant["liczba_szkol_w_pasmie"] = w_pasmie["source_school_id"].nunique()
+        warianty.append(wariant)
+    if warianty:
+        return {
+            "wskazowka": "Brak dokładnych dopasowań. Każdy wariant pomija jeden filtr. Zapytaj, który warunek można zmienić.",
+            "warianty": warianty,
+        }
+    return {
+        "wskazowka": "Brak dopasowań w tej ofercie. Sprawdź pisownię i zapytaj, który warunek można zmienić."
+    }
+
+
+def kontekst_filtrow(
+    rok: Rok,
+    warunki: Filtry,
+    klasy: pd.DataFrame,
+    wybierz_pasmo: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
+) -> dict[str, object]:
+    """Zachowuje mianownik dla pytań o próg, niezależnie od strony wyników."""
+    kontekst = wskazowki_przy_braku(rok, warunki, klasy, wybierz_pasmo)
+    if warunki.minimum_od is None and warunki.minimum_do is None:
+        return kontekst
+    przed = filtruj(
+        rok, warunki.model_copy(update={"minimum_od": None, "minimum_do": None})
+    )
+    braki = int(przed["MinimumRocznika"].isna().sum())
+    porownywalne = int(przed["Zasady"].eq(ZWYKLA_SKALA).sum())
+    kontekst["przed_filtrem_punktowym"] = {
+        "liczba_klas": len(przed),
+        "liczba_szkol": przed["source_school_id"].nunique(),
+        "klasy_w_skali_0_200": porownywalne,
+        "bez_wyniku_w_roku_oferty": braki,
+        "odrebne_zasady_lub_rozne_typy": len(przed) - porownywalne - braki,
+        "poza_zakresem_punktow": porownywalne - len(klasy),
+    }
+    if przed.empty or not klasy.empty:
+        return kontekst
+    kontekst["wskazowka"] = (
+        "Są klasy zgodne z pozostałymi warunkami, ale żadna nie ma porównywalnego minimum. "
+        "Zaproponuj sprawdzenie profili bez punktów."
+        if not porownywalne
+        else "Żadne z porównywalnych minimów nie mieści się w podanym przedziale. Zapytaj, czy zmienić zakres punktowy."
+    )
+    return kontekst
+
+
 def wyszukiwanie(rok: Rok, filtry: Filtry | None) -> tuple[Filtry, pd.DataFrame]:
     """Udostępnia te same nazwy przedmiotów filtrowi, statystykom i linkowi."""
     filtry = filtry or Filtry()
     klasy, _ = oferta(rok)
     if rok == 2025 and (filtry.poziom_pierwszego or filtry.poziom_drugiego):
-        raise ToolError("Oferta 2025 nie rozróżnia poziomów języków. Pomiń poziom.")
+        raise ToolError(
+            "Oferta 2025 nie rozróżnia poziomów języków. "
+            "Możesz sprawdzić sam język, ale nie potwierdzisz jego poziomu."
+        )
     szukane = nazwy_przedmiotow(klasy, filtry.rozszerzenia)
     unikane = nazwy_przedmiotow(klasy, filtry.bez_rozszerzen)
 
@@ -255,8 +393,15 @@ def wyszukiwanie(rok: Rok, filtry: Filtry | None) -> tuple[Filtry, pd.DataFrame]
             klasy["Zasady"].eq(ZWYKLA_SKALA)
             & klasy["MinimumRocznika"].between(dol, gora)
         ]
+    pierwszy = _jezyk(filtry.pierwszy_jezyk)
+    drugi = _jezyk(filtry.drugi_jezyk)
     warunki = filtry.model_copy(
-        update={"rozszerzenia": szukane, "bez_rozszerzen": unikane}
+        update={
+            "rozszerzenia": szukane,
+            "bez_rozszerzen": unikane,
+            "pierwszy_jezyk": pierwszy,
+            "drugi_jezyk": drugi,
+        }
     )
     return warunki, apply_filters_to_classes(
         klasy,
@@ -265,15 +410,11 @@ def wyszukiwanie(rok: Rok, filtry: Filtry | None) -> tuple[Filtry, pd.DataFrame]
         max_ranking_poz=filtry.ranking_do,
         min_class_points=None,
         max_class_points=None,
-        first_languages=(
-            [filtry.pierwszy_jezyk.casefold()] if filtry.pierwszy_jezyk else None
-        ),
+        first_languages=[pierwszy] if pierwszy else None,
         first_language_levels=(
             [filtry.poziom_pierwszego] if filtry.poziom_pierwszego else None
         ),
-        second_languages=(
-            [filtry.drugi_jezyk.casefold()] if filtry.drugi_jezyk else None
-        ),
+        second_languages=[drugi] if drugi else None,
         second_language_levels=(
             [filtry.poziom_drugiego] if filtry.poziom_drugiego else None
         ),
@@ -290,6 +431,7 @@ def lista_klas(klasy: pd.DataFrame, rok: Rok) -> list[dict[str, object]]:
         "RankingPoz": "ranking",
         "RankingRok": "rok_rankingu",
         "OddzialNazwa": "klasa",
+        "TypOddzialu": "typ_oddzialu",
         "PrzedmiotyRozszerzone": "rozszerzenia_w_ofercie",
         "MinimumRocznika": "minimum_klasy",
         "Zasady": "punktacja",

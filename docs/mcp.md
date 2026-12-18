@@ -8,6 +8,46 @@ Domyślny rok to 2026. Archiwum jest dostępne przez `rok: 2025`.
 Dla przykładu `pzo:940` identyfikuje szkołę, a `54175` jedną z jej grup.
 Nie wolno przesyłać danych identyfikujących ucznia, adresu domowego ani dokumentów.
 
+## Pierwsze połączenie
+
+W odpowiedzi na `initialize` serwer przedstawia zakres danych i sposób prowadzenia
+rozmowy. Klient pobiera nazwy funkcji, ich opisy, wymagane pola, wartości domyślne
+i ograniczenia przez `tools/list`. Klient decyduje, które instrukcje trafią do modelu.
+Zasady wyboru narzędzi są także w ich opisach. [Specyfikacja MCP](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)
+
+- Przy „Od czego zacząć?” wystarczą krótkie wprowadzenie i jedno lub dwa pytania.
+  Można zacząć od zainteresowań i okolicy szkoły, bez punktów. „Nie przepada za
+  fizyką” może być preferencją. Warto ustalić, czy wykluczyć to rozszerzenie.
+- Przy konkretnym pytaniu od razu dobierz funkcję. Serwer nie pamięta rozmowy.
+  W kolejnych wywołaniach powtórz rok i uzgodnione filtry, np. `typ_szkoly="liceum"`.
+  Samo usunięcie ograniczenia rankingu może dopuścić inne typy szkół, jeśli ten
+  filtr pominięto.
+- Przy wyborze pokaż kilka różnych przykładów, powiedz, czym się różnią,
+  i dołącz zwrócony link. Rozdziel liczebność całego wyniku od liczby przykładów.
+  Przekaż datę i źródło progów, wątpliwości co do profilu oraz zakres punktacji.
+  Dojazd rodzic sprawdza samodzielnie na mapie.
+
+### Co zrobić, kiedy wynik jest pusty
+
+`wskazowka` objaśnia sytuację. Dla sprzecznych rozszerzeń albo pytania o pozycję
+technikum w rankingu liceów najpierw wyjaśnij ograniczenie. W innych przypadkach
+`warianty` mogą podać liczebności oferty po pominięciu **jednego** warunku.
+Serwer sprawdza osobno dzielnicę, ranking i poziom każdego języka. Pozostałe
+warunki pozostają w mocy. Pokaż propozycję i poczekaj na wybór rodziny.
+
+Przykładowo w 2026 r. w liceach w Ursusie w TOP 10 z matematyką bez fizyki
+nie ma dopasowań. Bez ograniczenia dzielnicy otrzymujemy 37 grup w 10 liceach.
+Bez warunku TOP 10 w Ursusie zostają 2 grupy w jednym liceum. Gdy rodzic
+wybierze drugą możliwość, ponów zapytanie bez `ranking_do`. Nie dodawaj do siebie
+liczebności tych wariantów. W `dopasuj_klasy` sprawdź też
+`liczba_klas_w_pasmie` i `liczba_szkol_w_pasmie` dla każdego wariantu.
+Obie grupy w Ursusie mają minimum poniżej 160 pkt. W paśmie 165 ±5 pkt
+nie znalazłaby się żadna z nich.
+
+Puste pasmo punktowe, brak porównywalnego minimum i pusta strona za końcem
+listy mają różne znaczenie. Sprawdź `liczba_klas`, `liczba_porownywalnych_klas`
+i `liczebnosc_pasm`. Dla pustej strony w niepustym zbiorze wróć do `pomin=0`.
+
 ## Wyszukanie klas w jednym wywołaniu
 
 `wyszukaj_klasy` z argumentami z poniższego przykładu zwraca pozycje i lata rankingu
@@ -30,11 +70,19 @@ szkół razem z klasami. Do pobrania samych adresów szkół służy `znajdz_szk
 - `liczba_klas` to liczba grup rekrutacyjnych. `liczba_szkol` liczy unikalne ID szkół.
   Obie dotyczą całego wyszukiwania. W tym przykładzie wynoszą 135 i 36.
 - `filtry.szkola` może zawierać ID, fragment nazwy lub numer liceum,
-  np. `37 LO`, `XXXVII LO` lub `LO nr 37`. Działają też „Witkacy”
-  i „Żmichowska”. Rozszerzenia można podać skrótami, np. `mat`, `fiz` czy `wos`.
+  np. `37 LO`, `XXXVII LO` lub `LO nr 37`. Działają też „37 LO Dąbrowskiego”,
+  „Witkacy”, „Batory” i „Żmichowska”. Numer i patron muszą się zgadzać.
+  Rozszerzenia można podać skrótami, np. `["mat", "fiz"]` dla mat-fizu.
 - `szkoly[].klasy[]` zawiera identyfikator, symbol, profil i minimum grupy.
-  W trybie `compact` brak pola `punktacja` oznacza skalę 0–200.
-  Inne zasady i braki mają jawny opis. `null` nie oznacza zera.
+  W trybie `compact` pole `minimum_klasy` zawiera tylko wyniki w skali 0–200.
+  Przy `null` sprawdź `punktacja` oraz `typ_oddzialu`. Jeśli są podane
+  wyniki wymagające osobnej interpretacji, znajdziesz je w `wynik_odrebny`.
+  W CLXIV LO minima 250, 39 i 25 dotyczą oddziałów mistrzostwa sportowego.
+  Żadnego z nich nie porównujemy z typową punktacją. Brak wyniku nie oznacza zera.
+- `drugi_jezyk="hiszpański"` oraz `poziom_drugiego="od podstaw"` opisują
+  tę samą opcję językową. Działają też `hiszpanski` i `hiszp`.
+  Rozszerzenie językowe podaj w `rozszerzenia`. W archiwum 2025 brak
+  informacji o poziomie języka.
 - `rozszerzenia` to lista przedmiotów. Jeżeli opis potwierdza zasady wyboru,
   odczytaj `rozszerzenia_obowiazkowe`, `rozszerzenia_opcjonalne` i `liczba_do_wyboru`.
   Identyczne reguły dla wszystkich zwróconych klas danej szkoły są zapisane raz,
@@ -65,19 +113,29 @@ szkół razem z klasami. Do pobrania samych adresów szkół służy `znajdz_szk
 ```
 
 `compact` zwraca stałe nazwy pól w obu rocznikach, w tym `minimum_klasy`,
-`rok_progu`, `mediana_klasy` i `maksimum_klasy`. Gdy miasto zamiast liczby
+`rok_progu`, `mediana_klasy` i `maksimum_klasy`. Tak jak w wyszukiwaniu, przy
+odrębnych zasadach wartości dotyczące klasy są w obiekcie `wynik_odrebny`.
+`rok_progu` i `punktacja` dotyczą całej grupy. Gdy miasto zamiast liczby
 podaje „Laureat”, zachowujemy tę informację w `opis_maksimum`, a pole liczbowe
 ma wartość `null`. Odczytuj `minimum_szkoly` razem z `rok_minimum_szkoly`.
-Starszy próg jest osobnym
-obiektem `odniesienie_historyczne` z rokiem, poziomem (klasa albo szkoła)
+Starszy próg jest osobnym obiektem `odniesienie_historyczne`
+z rokiem, poziomem (klasa albo szkoła)
 i minimum. W porównaniu `pierwszy_jezyk` i `drugi_jezyk` zawierają listy opcji
 z językiem i poziomem. Domyślne `pelny` zachowuje nagłówki porównywarki
 dla dotychczasowych klientów. Link `porownanie` zachowuje kolejność.
 
+Przy pytaniu o dwa roczniki wyszukaj klasy osobno dla każdego roku. W Witkacym
+oferta 2025 zawiera grupę 1A z minimum 176 pkt. W danych grupy 1A z 2026 r.
+odniesieniem historycznym jest minimum **szkoły** z 2025 r. równe 174,45 pkt.
+Sam symbol 1A nie potwierdza zgodności profili i sposobu wyboru przedmiotów.
+Numer `pozycja_w_raporcie` identyfikuje wiersz raportu miejskiego.
+
 ## Statystyki bez pobierania wszystkich klas
 
 `analizuj_rekrutacje` można wywołać od razu. Pominięcie `grupuj_po` zwraca
-podsumowanie. Pominięcie `statystyki` zwraca wszystkie miary.
+podsumowanie. Pominięcie `statystyki` zwraca wszystkie miary. W podsumowaniu
+zawsze są liczebności grup i szkół oraz mediana minimów. W grupach możesz
+wybrać węższy zestaw miar.
 
 ```json
 {
@@ -99,6 +157,8 @@ widoczny przy każdym wyborze miar.
 | `szkola`, `dzielnica` | Po identyfikatorze szkoły lub dzielnicy z oferty klasy. Braki są osobną kategorią. |
 | `rozszerzenia` lub `zestaw_rozszerzen` | Cały zestaw albo opisana pula. Grupa z wyborem występuje raz. |
 | `rozszerzenie` | Każdy przedmiot, który można połączyć z kryteriami wyszukiwania. |
+| `model_wyboru` | Potwierdzony profil stały, wybór ucznia albo zasady nieustalone. |
+| `kompletnosc_danych` | Rozróżnia m.in. potwierdzenie w opisie, rozbieżność z PZO i listę bez weryfikacji. |
 | `jezyk`, `pierwszy_jezyk`, `drugi_jezyk` | Jeden wpis na język w grupie, niezależnie od liczby poziomów. |
 | `przedzial_rankingowy` | Osobno roczniki rankingu oraz brak pozycji. Przedziały 1–10, 11–25, 26–50, 51–100 i powyżej 100. |
 
@@ -109,6 +169,24 @@ Jeżeli część grup nie ma wiarygodnej liczby miejsc, `liczba_miejsc` ma warto
 `znane_miejsca` obejmuje tylko poprawne wartości. W ofercie Vulcan 2025
 276 grup ma nieliczbową zawartość tego pola. Nie porównuj tej częściowej sumy
 z pełną ofertą kolejnego roku.
+
+### Które grupy nie weszły do przedziału punktowego
+
+Przy `minimum_od` lub `minimum_do` sekcja `przed_filtrem_punktowym` zachowuje
+pozostałe kryteria. Obejmuje całość przed stronicowaniem i podziałem na grupy.
+Przykładowo dla rozszerzonego WOS-u z minimum klasy do 170 pkt otrzymujemy
+poniższe liczby.
+
+| Rok oferty | Grupy z WOS-em | Bez wyniku | Odrębne zasady | Porównywalne | Z minimum do 170 pkt | Powyżej 170 pkt |
+|---|---:|---:|---:|---:|---:|---:|
+| 2025 | 127 | 24 | 16 | 87 | 82 | 5 |
+| 2026 | 130 | 5 | 16 | 109 | 98 | 11 |
+
+`poza_zakresem_punktow` liczy wyłącznie porównywalne minima poza wybranym
+przedziałem. Główne pola odpowiedzi dotyczą wyniku po filtrach. Liczba grup
+z minimum do 170 wzrosła, ale wzrosła też liczba porównywalnych wyników.
+Zmienił się zakres szkół i grup w ofercie. Na tej podstawie nie można
+ustalić, czy łatwiej było się zakwalifikować.
 
 ## Porównanie z przykładową liczbą punktów
 
@@ -139,3 +217,23 @@ się do wybranego pasma. `porownanie` otwiera do pięciu pierwszych klas
 z bieżącej strony. W adresie nie ma podanych punktów. Dane opisują
 [kwalifikację z 20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1)
 przed potwierdzeniem woli przyjęcia. Nie są prognozą przyjęcia.
+
+## Sprawdzenie rozmowy po zmianie serwera
+
+Użyj [20 pytań dla nowego rozmówcy](pytania-testowe.md). W każdym nowym czacie
+włącz połączenie i podaj tylko pytanie. Nie wklejaj modelowi tej strony.
+Zapisz wersję serwera i klienta, wybrane narzędzia, liczbę wywołań, wynik
+i ewentualne błędy. Otwórz otrzymane linki. Sprawdź również te przypadki.
+
+| Numery | Co powinno się wydarzyć |
+|---|---|
+| 1–4 | Krótkie doprecyzowanie potrzeb. Bez wymagania punktów, świadectwa i adresu domu. Brak obietnicy wyznaczenia czasu dojazdu przez MCP. |
+| 5 | 44 grupy w 13 liceach, po zawężeniu 10 grup w 5 liceach. Link otwiera 1EH i 1CN w X LO oraz 1/4 w VI LO. |
+| 6–10 | 135 grup w 36 szkołach. W Witkacym wybór dwóch przedmiotów z dziesięciu. W 37 LO klasa C ma też fizykę i brak przypisanego minimum z 2026 r. W 1A Witkacego maksimum to „Laureat”. |
+| 11–13 | 22 grupy w 6 liceach z hiszpańskim na Mokotowie. W 2025 r. nie da się potwierdzić poziomu języka. Dla WOS-u sprawdź tabelę powyżej. |
+| 14–15 | Trzy najczęstsze zestawy mają 39, 24 i 8 grup. Mediana 170,60 pkt dla 118 grup. W paśmie 46 grup w 23 szkołach. Bez podawania szans procentowych. |
+| 16–18 | Brak trafień w Ursusie, po zgodzie na pominięcie rankingu 2 grupy w 1 liceum. Ranking nie obejmuje techników. Brak oferty 2027. |
+| 19–20 | Klasa C w 37 LO i źródło rozbieżności. W Śródmieściu XXVII, IX i V LO z miejscami 2, 3 i 4 w rankingu warszawskim 2026. |
+
+Nowe połączenie klienta MCP pozwala sprawdzić dostęp do informacji. Do oceny
+tego, co model zrobi bez podpowiedzi, potrzebna jest też nowa rozmowa.

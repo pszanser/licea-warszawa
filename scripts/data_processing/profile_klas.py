@@ -129,7 +129,7 @@ def plan_klasy(klasa: pd.Series) -> Plan | None:
                 tuple(jezyki),
                 _PULA,
                 2,
-                "Dwa przedmioty od II klasy (III trymestr). Grupa powstanie przy odpowiedniej liczbie chętnych.",
+                "Nabór 2026/27. Uczeń wybiera dwa przedmioty przed III trymestrem klasy II. Grupa powstanie przy odpowiedniej liczbie chętnych.",
                 "https://liceum64.pl/rekrutacja-2020/",
             )
     if szkola == "pzo:845" and grupa in _CZARNIECKI:

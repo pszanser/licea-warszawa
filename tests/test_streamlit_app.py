@@ -181,6 +181,26 @@ def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):
     assert len(app.dataframe[0].value) == 127
 
 
+def test_dopasowanie_z_mapy_zachowuje_zasady_wyboru_witkacego(monkeypatch):
+    """Opis do tabeli nie może przesłonić pola PZO używanego na karcie dopasowania."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update({"rok": "2026", "szukaj": "1", "szkola": ["pzo:940"]})
+    app.run()
+    app.session_state["schools_map"] = {
+        "last_clicked": {"lat": 52.2297, "lng": 21.0122}
+    }
+    app.run()
+    assert not app.exception and not app.error
+    tabele = [t.value for t in app.dataframe if "Margines pkt" in t.value.columns]
+    assert len(tabele) == 2
+    assert all(t["Rozszerzenia"].str.contains("Dwa przedmioty").all() for t in tabele)
+    opisy = [c.value for c in app.caption]
+    assert any("Do wyboru · Dwa przedmioty" in opis for opis in opisy)
+    assert any("liceum64.pl" in opis for opis in opisy)
+    assert all("Oferta nie wskazuje" not in opis for opis in opisy)
+
+
 def test_link_porownania_filtry_roczniki_i_reset(monkeypatch):
     """Ładuje udostępniony wybór i nie wysyła dalej prywatnych parametrów."""
     monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
@@ -341,6 +361,9 @@ def test_polaczenie_ai_dziala_bez_wyboru_i_po_odswiezeniu_mapy(monkeypatch):
     assert polecenie.count("https://") == 1
     assert polecenie.endswith("/pszanser/licea-warszawa/main/docs/polacz-ai.md")
     assert (APLIKACJA.parents[2] / "docs" / "polacz-ai.md").is_file()
+    start = next(t for t in teksty if "od czego zacząć" in t)
+    assert "Pomóż mi wybrać liceum" in start and "2026" in start
+    assert "Zachowaj te kryteria" in next(t for t in teksty if "165 pkt" in t)
     assert any("WOS" in t and "2026" in t and "170 pkt" in t for t in teksty)
     assert any("matematyką bez fizyki" in t and "TOP 50" in t for t in teksty)
     assert any("przykładowych 165 pkt" in t and "2026" in t for t in teksty)
@@ -359,6 +382,8 @@ def test_polaczenie_ai_w_porownaniu_zachowuje_rocznik_i_klasy(monkeypatch):
     assert not app.exception and not app.error
     assert app.multiselect(key="wybor_klas_2025").value == [ident]
     assert [blok.value for blok in app.code[:2]] == przed
+    start = next(t.value for t in app.code if "od czego zacząć" in t.value)
+    assert "2025" in start and "2026" not in start and ident not in start
     proba = next(blok.value for blok in app.code if "WOS-em" in blok.value)
     assert "2025" in proba and "2026" not in proba and ident not in proba
     assert any(

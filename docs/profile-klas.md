@@ -44,7 +44,7 @@ opisy oddziałów. Poniżej podajemy dodatkowe źródła sprawdzone 18 grudnia
 
 | Szkoła i grupa | Ustalenie | Źródło |
 |---|---|---|
-| LXIV LO Witkacego, 1A–1F (`54175`, `54178`, `54181`, `54182`, `54183`, `54185`) | Jeden ustalony język rozszerzony i dwa przedmioty do wyboru. Zajęcia z wybranych przedmiotów od III trymestru klasy II przy odpowiedniej liczbie chętnych. | Opisy sześciu grup PZO i [plan naboru szkoły](https://liceum64.pl/rekrutacja-2020/) |
+| LXIV LO Witkacego, 1A–1F (`54175`, `54178`, `54181`, `54182`, `54183`, `54185`) | Jeden ustalony język rozszerzony i dwa przedmioty do wyboru. Uczeń wybiera je przed III trymestrem klasy II. Zajęcia ruszają przy odpowiedniej liczbie chętnych. | Opisy sześciu grup PZO i [plan naboru szkoły na 2026/27](https://liceum64.pl/rekrutacja-2020/). Rok 2020 widnieje w adresie strony, a jej treść dotyczy naboru 2026/27. |
 | XLVI LO Czarnieckiego, 1B, 1BM, 1C, 1F (`53614`, `53615`, `53618`, `53622`) | Dwa stałe przedmioty i jeden język z pięciu. | [Regulamin szkoły, s. 4](https://lo46targowek.eduwarszawa.pl/brepo/panel_repo/2026/04/15/zupi4j/regulamin-rekrutacja-nabor-2026-27-3.pdf#page=4) |
 | XXXVII LO Dąbrowskiego, C (`54462`) | Matematyka i fizyka. Pole PZO pomija fizykę. | Opis PZO i [regulamin szkoły, s. 2](https://dabrowski37lo.edu.pl/wp-content/uploads/2026/04/Regulamin-postepowania-rekrutacyjnego-na-rok-szkolny-2026-27-1.pdf#page=2) |
 | XV LO Żmichowskiej, F (`54279`) | Matematyka, fizyka i angielski. Pole PZO pomija matematykę. | [Karta profilu F](https://zmichowska.pl/a/rekrutacja?eqa=dGV4dD10ZXh0L3RleHQyNiZzdWJwYWdlPTEmc2tnZHllYXI9MjAyNg%3D%3D) i poz. 928 raportu miasta |

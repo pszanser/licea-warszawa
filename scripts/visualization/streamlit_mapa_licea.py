@@ -350,6 +350,17 @@ def _normalize_address(address: str) -> str:
     return f"{cleaned}, Warszawa"
 
 
+def _profile_do_tabeli(klasy: pd.DataFrame) -> pd.DataFrame:
+    """Podstawia opis do tabel i eksportu, zachowując pole źródłowe dla karty klasy."""
+    if "ProfilDoWyswietlenia" not in klasy:
+        return klasy
+    return klasy.assign(
+        PrzedmiotyRozszerzone=klasy["ProfilDoWyswietlenia"].fillna(
+            klasy["PrzedmiotyRozszerzone"]
+        )
+    )
+
+
 def _summarize_best_schools_for_display(fit_results: pd.DataFrame) -> pd.DataFrame:
     """Liczy wszystkie pasujące klasy, a szkoły porządkuje według najlepszej oceny."""
     if fit_results.empty:
@@ -1289,12 +1300,9 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
         f"startowego, maksymalnie {shortlist_limit} najbliższych."
     )
 
-    if "ProfilDoWyswietlenia" in fit_results:
-        fit_results = fit_results.copy()
-        fit_results["PrzedmiotyRozszerzone"] = fit_results[
-            "ProfilDoWyswietlenia"
-        ].fillna(fit_results["PrzedmiotyRozszerzone"])
-    school_summary = _summarize_best_schools_for_display(fit_results)
+    school_summary = _summarize_best_schools_for_display(
+        _profile_do_tabeli(fit_results)
+    )
     do_sprawdzenia = fit_results[fit_results["FitScore"].isna()].copy()
     fit_results = fit_results[fit_results["FitScore"].notna()].copy()
     if not do_sprawdzenia.empty:
@@ -1312,7 +1320,9 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
     top_n = min(int(top_classes_to_show), total_matches)
     top_results = fit_results.head(top_n).copy()
     display_cols = [col for col in FIT_DISPLAY_COLUMNS if col in top_results.columns]
-    display_df = top_results[display_cols].rename(columns=FIT_DISPLAY_COLUMNS)
+    display_df = _profile_do_tabeli(top_results)[display_cols].rename(
+        columns=FIT_DISPLAY_COLUMNS
+    )
     for col in ["Ranking", "Próg", "Margines pkt"]:
         if col in display_df.columns:
             display_df[col] = pd.to_numeric(display_df[col], errors="coerce").round(2)
@@ -1466,9 +1476,9 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
             ", ".join(wanted_subjects_filter) or "brak",
         ),
     ]
-    arkusze = {"Klasy": fit_results}
+    arkusze = {"Klasy": _profile_do_tabeli(fit_results)}
     if not do_sprawdzenia.empty:
-        arkusze["Warto sprawdzić"] = do_sprawdzenia
+        arkusze["Warto sprawdzić"] = _profile_do_tabeli(do_sprawdzenia)
     if not school_summary.empty:
         arkusze["Szkoly"] = school_summary
     arkusze["Szkoly_shortlista"] = shortlisted_schools

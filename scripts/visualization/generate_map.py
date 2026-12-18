@@ -802,6 +802,17 @@ def apply_filters_to_classes(
     return df_filtered
 
 
+def _nazwa_na_mapie(klasa: dict[str, Any]) -> str:
+    """Zamiast surowej listy wszystkich opcji pokazuje regułę potwierdzoną dla grupy."""
+    symbol = display_cell(klasa.get("OddzialKod"), "")
+    opis = display_cell(klasa.get("ProfilDoWyswietlenia"), "")
+    if not symbol or not opis:
+        return display_cell(klasa.get("OddzialNazwa"))
+    if pd.notna(klasa.get("WariantRozszerzen")):
+        opis = f"{klasa['Profil']} do wyboru"
+    return f"{symbol} · {opis}"
+
+
 def aggregate_filtered_class_data(
     df_filtered_classes: pd.DataFrame,
     df_schools_raw: pd.DataFrame,
@@ -824,7 +835,7 @@ def aggregate_filtered_class_data(
     for szk_id, grupa in grupy:
         detailed_filtered_classes_info[szk_id] = [
             {
-                "nazwa": klasa.get("OddzialNazwa"),
+                "nazwa": _nazwa_na_mapie(klasa),
                 "url": klasa.get("UrlGrupy"),
                 "min_pkt_klasy": klasa.get(
                     "Minimum2026" if lipiec else "Prog_min_klasa"

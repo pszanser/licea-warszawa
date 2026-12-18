@@ -1,13 +1,14 @@
 """Statystyki oferty i porównanie punktów bez nadawania szans przyjęcia."""
 
 from collections import defaultdict
+from decimal import Decimal
 from typing import Annotated, Literal
 
 import pandas as pd
 from pydantic import Field
 
 from scripts.asystent.oferta import Filtry
-from scripts.asystent.prezentacja import strona
+from scripts.asystent.prezentacja import opis_profilu, strona
 from scripts.data_processing.profile_klas import plan_klasy, przedmioty
 from scripts.data_processing.wyniki_2026 import ZWYKLA_SKALA
 from scripts.visualization.generate_map import split_semicolon_values
@@ -18,6 +19,8 @@ Grupowanie = Literal[
     "rozszerzenia",
     "zestaw_rozszerzen",
     "rozszerzenie",
+    "model_wyboru",
+    "kompletnosc_danych",
     "jezyk",
     "pierwszy_jezyk",
     "drugi_jezyk",
@@ -75,6 +78,8 @@ def _etykiety(k: pd.Series, pole: Grupowanie, filtry: Filtry) -> list[str]:
         return [k["source_school_id"]]
     if pole == "dzielnica":
         return [k["Dzielnica"]] if pd.notna(k["Dzielnica"]) else []
+    if pole in {"model_wyboru", "kompletnosc_danych"}:
+        return [str(opis_profilu(k)[pole])]
     if pole == "przedzial_rankingowy":
         if pd.isna(k["RankingPoz"]) or pd.isna(k["RankingRok"]):
             return ["bez rankingu"]
@@ -147,6 +152,11 @@ def grupy(
         wynik["uwaga_grupy"] = (
             "Klasa może oferować kilka wariantów. Liczymy raz w każdej grupie, także opcje do wyboru. Nie sumuj grup."
         )
+    if pole in {"model_wyboru", "kompletnosc_danych"}:
+        wynik["uwaga_grupy"] = (
+            "Liczymy zasady potwierdzone w opisach lub źródłach szkół. "
+            "Sama lista przedmiotów nie przesądza, czy są obowiązkowe."
+        )
     return wynik
 
 
@@ -155,11 +165,20 @@ def dopasowanie(klasy: pd.DataFrame, punkty: float, margines: float) -> pd.DataF
     dane = klasy.loc[
         klasy["Zasady"].eq(ZWYKLA_SKALA) & klasy["MinimumRocznika"].notna()
     ].copy()
-    dane["roznica_minimum"] = (punkty - dane["MinimumRocznika"]).round(6)
+    # Odejmij zapis dziesiętny, aby np. 165 − 164,95 było dokładnie na granicy 0,05.
+    wynik = Decimal(str(punkty))
+
+    def roznice(kolumna: str) -> pd.Series:
+        """Zachowuje również różnicę mniejszą niż milionowa część punktu."""
+        return (
+            dane[kolumna]
+            .map(lambda x: float(wynik - Decimal(str(x))), na_action="ignore")
+            .astype(float)
+        )
+
+    dane["roznica_minimum"] = roznice("MinimumRocznika")
     dane["mediana_klasy"] = dane["Mediana2026"] if "Mediana2026" in dane else None
-    dane["roznica_mediana"] = (
-        (punkty - dane["Mediana2026"]).round(6) if "Mediana2026" in dane else None
-    )
+    dane["roznica_mediana"] = roznice("Mediana2026") if "Mediana2026" in dane else None
     dane["pasmo"] = "w_marginesie"
     dane.loc[dane["roznica_minimum"] > margines, "pasmo"] = "powyzej"
     dane.loc[dane["roznica_minimum"] < -margines, "pasmo"] = "ponizej"
