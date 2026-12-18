@@ -366,6 +366,100 @@ def test_link_archiwalny_przybliza_mape_i_nie_przenosi_miasta_na_2026(monkeypatc
         assert ".fitBounds(" not in mapa.call_args.args[0].get_root().render()
 
 
+@pytest.mark.parametrize(
+    "rok, szkola, nazwa, warunek, przyczyna",
+    [
+        (2026, "pzo:940", "Witkacego", {"typ_szkoly": "technikum"}, "typ szkoły"),
+        (2026, "pzo:940", "Witkacego", {"ranking_do": "1"}, "TOP 1"),
+        (2025, "vulcan:173", "Technikum Nr 1", {"ranking_do": "10"}, "TOP 10"),
+    ],
+)
+def test_link_z_wykluczona_szkola_zachowuje_wybor(
+    rok, szkola, nazwa, warunek, przyczyna, monkeypatch
+):
+    """Sprzeczny link nie może pokazać innych szkół, nawet po odświeżeniu mapy."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update(
+        {"rok": str(rok), "szukaj": "1", "szkola": [szkola], **warunek}
+    )
+    for _ in range(2):
+        app.run()
+        assert not app.exception and not app.error and not app.query_params
+        assert [m.value for m in app.metric[:2]] == ["0", "0"]
+        assert not app.dataframe
+        (wybrana,) = app.multiselect(key="school_names").value
+        assert nazwa in wybrana
+        assert len(app.warning) == 1 and przyczyna in app.warning[0].value
+
+    if "typ_szkoly" in warunek:
+        app.multiselect(key="school_type").set_value([]).run()
+    else:
+        app.selectbox(key="ranking_top").set_value(None).run()
+    assert not app.exception and not app.error and not app.warning
+    assert app.multiselect(key="school_names").value == [wybrana]
+    assert app.metric[0].value == "1"
+    assert app.dataframe[0].value["Szkoła"].str.contains(nazwa).all()
+
+
+def test_zmiana_filtra_zachowuje_takze_czesciowo_pasujacy_wybor(monkeypatch):
+    """TOP 10 obejmuje Witkacego, a Żeromski ma wrócić po zdjęciu ograniczenia."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update(
+        {"rok": "2026", "szukaj": "1", "szkola": ["pzo:940", "pzo:895"]}
+    )
+    app.run()
+    wybrane = app.multiselect(key="school_names").value
+    assert len(wybrane) == 2
+    app.selectbox(key="ranking_top").set_value(10).run()
+    assert app.multiselect(key="school_names").value == wybrane
+    assert app.metric[0].value == "1"
+    assert app.dataframe[0].value["Szkoła"].str.contains("Witkacego").all()
+    assert len(app.warning) == 1 and "TOP 10" in app.warning[0].value
+    assert "część" in app.warning[0].value
+
+    app.selectbox(key="ranking_top").set_value(None).run()
+    assert not app.warning and app.metric[0].value == "2"
+    app.multiselect(key="school_type").set_value(["technikum"]).run()
+    _sprawdz_wynik(app, ["0", "0", "0", "0"])
+    assert app.multiselect(key="school_names").value == wybrane
+    assert len(app.warning) == 1 and "typ szkoły" in app.warning[0].value
+    assert "część" not in app.warning[0].value
+
+    app.button(key="reset_filters").click().run()
+    _sprawdz_wynik(app, ["161", "1018", "963", "55"])
+    assert not app.multiselect(key="school_names").value and not app.warning
+
+
+def test_odznaczenie_szkoly_usuwa_ja_takze_z_niedopasowanych_opcji(monkeypatch):
+    """Zachowujemy tylko jawny wybór, a podpowiedzi nadal zależą od obu filtrów."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update(
+        {
+            "rok": "2026",
+            "szukaj": "1",
+            "szkola": ["pzo:940"],
+            "typ_szkoly": "technikum",
+            "ranking_do": "1",
+        }
+    )
+    app.run()
+    szkoly = app.multiselect(key="school_names")
+    (wybrana,) = szkoly.value
+    assert szkoly.options == [wybrana]
+    assert len(app.warning) == 1
+    assert "typ szkoły" in app.warning[0].value and "TOP 1" in app.warning[0].value
+
+    app.selectbox(key="ranking_top").set_value(None).run()
+    app.multiselect(key="school_names").set_value([]).run()
+    assert not app.exception and not app.error and not app.warning
+    szkoly = app.multiselect(key="school_names")
+    assert not szkoly.value and wybrana not in szkoly.options
+    assert [m.value for m in app.metric[:2]] == ["44", "206"]
+
+
 def test_link_mcp_nie_stosuje_czesci_kryteriow_po_bledzie(monkeypatch):
     """Nieznany filtr nie może po cichu zawęzić lub poszerzyć rekomendacji."""
     monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)

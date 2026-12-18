@@ -436,10 +436,7 @@ def create_schools_map_streamlit(
         except (TypeError, ValueError, IndexError):
             origin_lat = origin_lon = None
 
-    if df_schools_to_display.empty:
-        st.warning("Brak szkół do wyświetlenia na mapie po zastosowaniu filtrów.")
-        # Return empty map
-    else:
+    if not df_schools_to_display.empty:
         add_school_markers_to_map(
             folium_map_object=m,
             df_schools_to_display=df_schools_to_display,
@@ -485,6 +482,43 @@ def get_unique_school_names(
         else df_schools[etykiety.index.name].map(etykiety)
     )
     return sorted(nazwy.dropna().unique())
+
+
+def _opcje_filtra_szkol(
+    szkoly: pd.DataFrame,
+    etykiety: pd.Series,
+    wybrane_nazwy: list[str],
+    typy: list[str],
+    top: int | None,
+) -> tuple[list[str], str | None]:
+    """Zawęża podpowiedzi, zachowując zaznaczone szkoły z bieżącego rocznika."""
+    wybrane = szkoly[etykiety.index.name].map(etykiety).isin(wybrane_nazwy)
+    pasuja = pd.Series(True, index=szkoly.index)
+    wskazowki = []
+    if typy:
+        zgodny_typ = szkoly["TypSzkoly"].isin(typy)
+        if (wybrane & ~zgodny_typ).any():
+            wskazowki.append("Zmień typ szkoły lub wyczyść ten filtr.")
+        pasuja &= zgodny_typ
+    if top is not None and "RankingPoz" in szkoly:
+        w_rankingu = szkoly["RankingPoz"].le(top).fillna(False)
+        if (wybrane & ~w_rankingu).any():
+            wskazowki.append(
+                f"Aby wyłączyć limit TOP {top}, wybierz „Wszystkie” w rankingu."
+            )
+        pasuja &= w_rankingu
+
+    # Streamlit usuwa z zaznaczenia wartości, których nie ma w opcjach widżetu.
+    opcje = get_unique_school_names(szkoly.loc[pasuja | wybrane], etykiety)
+    if not wskazowki:
+        return opcje, None
+    if (wybrane & pasuja).any():
+        opis = "Filtry wykluczają część wybranych szkół."
+    elif wybrane.sum() == 1:
+        opis = "Wybrana szkoła nie spełnia kryteriów."
+    else:
+        opis = "Żadna z wybranych szkół nie spełnia kryteriów."
+    return opcje, " ".join([opis, *wskazowki])
 
 
 def get_filter_ranking_year(df_schools: pd.DataFrame, fallback_year: int) -> int:
@@ -1847,21 +1881,13 @@ def main():
         )
 
         st.subheader("Nazwa szkoły")
-        # Lista nazw szkół zależy od wybranych typów
-        if selected_school_types:
-            df_for_names = df_schools_raw[
-                df_schools_raw["TypSzkoly"].isin(selected_school_types)
-            ]
-        else:
-            df_for_names = df_schools_raw
-
-        # Dodatkowe ograniczenie listy nazw na podstawie rankingu (TOP)
-        if max_ranking_poz_filter is not None and "RankingPoz" in df_for_names.columns:
-            df_for_names = df_for_names[
-                df_for_names["RankingPoz"] <= max_ranking_poz_filter
-            ]
-
-        school_names = get_unique_school_names(df_for_names, etykiety)
+        school_names, uwaga_o_szkolach = _opcje_filtra_szkol(
+            df_schools_raw,
+            etykiety,
+            st.session_state["school_names"],
+            selected_school_types,
+            max_ranking_poz_filter,
+        )
         selected_school_names = st.multiselect(
             FILTER_LABELS["school_names"],
             school_names,
@@ -2144,14 +2170,6 @@ def main():
         ]
     )
 
-    if df_filtered_classes.empty and not w_porownaniu:
-        if any_filters_active:
-            st.warning("Żadne klasy nie spełniają podanych kryteriów filtrowania.")
-        elif not df_classes_raw.empty:
-            st.warning(
-                "Brak klas w danych wejściowych lub wszystkie zostały odfiltrowane."
-            )
-
     (
         df_schools_to_display,
         count_filtered_classes,
@@ -2160,6 +2178,14 @@ def main():
     ) = aggregate_filtered_class_data(
         df_filtered_classes, df_schools_by_type, any_filters_active
     )
+
+    if not w_porownaniu:
+        if uwaga_o_szkolach:
+            st.warning(uwaga_o_szkolach)
+        elif df_filtered_classes.empty and any_filters_active:
+            st.warning("Żadne klasy nie spełniają podanych kryteriów filtrowania.")
+        elif df_schools_to_display.empty:
+            st.warning("Brak szkół do wyświetlenia na mapie.")
 
     filter_entries = []
     if miejscowosci:
