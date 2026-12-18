@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Progi klas a minimum szkoły · Warszawa 2026</title>
+<style>
+:root {color-scheme:light dark; --ink:#142c3c; --sub:#475e69; --line:#cbd6d8; --quiet:#e3ebeb; --teal:#08675f; --tint:#e7f4f0; --accent:#aa451e; --paper:#f8faf9; --white:white}
+@media (prefers-color-scheme:dark) {
+ :root {--ink:#f2f6f7; --sub:#b1c6ce; --line:#46585e; --quiet:#35454d; --teal:#79e0ca; --tint:#173d3c; --accent:#ffa77f; --paper:#10222b; --white:#0f1b22}
+}
+* {box-sizing:border-box}
+body {margin:0; color:var(--ink); background:var(--white); font:16px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums}
+main {max-width:1180px; margin:auto; padding:24px clamp(16px,4vw,48px) 48px}
+header,.rzad,.pasek {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+header {padding-bottom:18px; border-bottom:2px solid var(--ink); color:var(--sub); font-size:.9rem}
+header b,.nadtytul {font-size:.77rem; text-transform:uppercase; letter-spacing:.1em; color:var(--teal); font-weight:750}
+a {color:var(--teal); text-underline-offset:3px}
+h1,h2,p {margin:0}
+h1,h2 {text-wrap:balance}
+h1 {font-family:Georgia,serif; font-size:clamp(2rem,4.4vw,3.55rem); line-height:1.04; letter-spacing:-.034em; margin:30px 0 14px; max-width:32ch}
+h2 {font-size:clamp(1.37rem,2.1vw,1.65rem); line-height:1.18; letter-spacing:-.025em}
+.wstep {max-width:83ch; color:var(--sub); font-size:1.05rem}
+.gora {display:grid; grid-template-columns:1.17fr 1fr; gap:clamp(24px,5vw,60px); margin:32px 0}
+.porownanie {padding-block:12px}
+.porownanie h2 {max-width:32ch; margin-bottom:18px}
+.wiersz {padding:8px 0 12px}
+.wiersz .rzad {align-items:baseline; gap:4px 10px; font-size:.94rem}
+.wiersz .procent {color:var(--teal); font-size:1.14rem; display:inline-block; min-width:64px; text-align:right}
+.wiersz:first-child .procent,.wyroznij {color:var(--accent)}
+.tor {height:13px; margin-top:6px; background:var(--quiet); border-radius:2px}
+.tor div {height:100%; border-radius:2px; background:var(--teal)}
+.wiersz:first-child .tor div {background:var(--accent)}
+small,.male {font-size:.87rem; color:var(--sub); line-height:1.46}
+.uwaga {margin-top:10px; color:var(--sub)}
+.panel {background:var(--tint); padding:22px 24px; border-radius:12px}
+.panel h2 {font-size:1.25rem}
+.panel input[type=text] {width:105px; font-size:1.1rem; text-align:center; font-weight:700}
+input[type=range] {display:block; width:100%; height:36px; margin:3px 0 8px; accent-color:var(--teal); cursor:pointer}
+.liczby {display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:10px 0 13px; margin-bottom:13px; border-block:1px solid var(--line); font-size:.89rem}
+.liczby b {font-size:2rem; display:block; line-height:1.16; margin-top:4px}
+.liczby span {color:var(--sub); font-size:.93rem; font-weight:500}
+.panel .male {display:block; margin-top:12px}
+button,input,select {font:inherit; color:inherit}
+button,select,input:not([type=range]) {border-radius:7px; background:var(--white); border:1px solid var(--line); min-height:44px; padding:8px 12px; min-width:0}
+button {cursor:pointer; color:var(--teal); font-weight:650}
+button:hover {background:var(--tint); border-color:currentColor}
+button:disabled {opacity:.55; cursor:default; border-color:var(--line)}
+:focus-visible {outline:3px solid var(--teal); outline-offset:3px}
+button.link {border:none; background:none; padding:0; min-height:0; font:inherit; font-weight:bold; text-decoration:underline; text-underline-offset:3px}
+.przyklad {background:var(--paper); border-inline-start:4px solid var(--teal); padding:16px 21px; margin-bottom:32px}
+.przyklad p {margin-top:5px}
+#grupy {scroll-margin-top:16px}
+#grupy .male {margin:8px 0 16px}
+.filtry {display:grid; grid-template-columns:1.4fr 1.25fr 1fr auto; align-items:end; gap:14px}
+.filtry label {display:grid; gap:5px; font-size:.88rem; font-weight:600; min-width:0}
+.filtry input,.filtry select {font-size:.97rem; font-weight:400; width:100%}
+.pasek {padding:20px 0 10px; border-bottom:1px solid var(--line); font-size:.91rem}
+#strony {display:flex; align-items:center; gap:12px}
+#strony button {width:44px; font-size:1.1rem}
+.rekord,.kolumny {display:grid; grid-template-columns:minmax(0,3.5fr) minmax(0,1.35fr) repeat(4,minmax(0,.84fr)); gap:14px; align-items:start; border-bottom:1px solid var(--line); padding:17px 0; text-align:right}
+.rekord div:first-child,.kolumny div:first-child {text-align:left}
+.kolumny {font-size:.79rem; color:var(--sub); font-weight:650; padding-block:10px; align-items:center}
+.rekord {font-size:.94rem; overflow-wrap:anywhere}
+.rekord b {display:block; margin-bottom:3px}
+.rekord small {display:block; margin-top:4px; font-size:.8rem}
+.rekord .prog {color:var(--teal); font-weight:730}
+.rekord .pole {display:none}
+#lista:empty:after {content:"Brak pasujących grup. Zmień zakres albo wyszukiwane słowa."; display:block; padding:20px 0}
+footer {padding:22px 0 10px; font-size:.85rem; color:var(--sub); display:grid; gap:9px}
+details {margin-top:16px}
+summary {cursor:pointer; font-weight:620; color:var(--teal); padding:8px 0}
+details p+p {margin-top:8px}
+@media (max-width:880px) {
+ .gora {grid-template-columns:1fr; gap:18px; margin:24px 0}
+ .porownanie {padding:0}
+ .porownanie h2 {max-width:none; margin-bottom:10px}
+ .filtry {grid-template-columns:1fr 1fr; gap:12px}
+ .kolumny {display:none}
+ .rekord {grid-template-columns:repeat(4,1fr); gap:12px 5px; text-align:left}
+ .rekord div:first-child,.rekord div:nth-child(2) {grid-column:1/-1}
+ .rekord div:nth-child(2) small {display:inline; margin-inline-start:8px}
+ .rekord .pole {display:block; font-size:.78rem; color:var(--sub); font-weight:400; margin-bottom:3px}
+ .rekord b {font-size:1.02rem}
+}
+@media (max-width:520px) {
+ main {padding-top:16px}
+ header {gap:6px; padding-bottom:12px}
+ h1 {margin-top:22px}
+ .wstep {font-size:.97rem}
+ .panel {padding:16px}
+ .wiersz .rzad {font-size:.83rem}
+ .wiersz .procent {font-size:1rem; min-width:52px}
+ .filtry label:nth-child(-n+2) {grid-column:1/-1}
+ .filtry {grid-template-columns:minmax(0,1fr) auto}
+ .filtry input,.filtry select {font-size:1rem}
+ .przyklad {padding:13px 15px}
+ .liczby b {font-size:1.75rem}
+ .panel input[type=text] {width:88px}
+ .pasek {gap:6px}
+}
+@media print {.filtry,#strony,input[type=range] {display:none} .rekord {break-inside:avoid} .tor {print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header><b>Warszawa · nabór 2026/27</b><a href="https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1" target="_blank" rel="noreferrer">Dane miasta z 20 lipca 2026 ↗</a></header>
+<h1>Ile mówi minimum szkoły o&nbsp;klasie?</h1>
+<p class="wstep">W połowie grup, dla których znaliśmy tylko minimum szkoły z&nbsp;2025&nbsp;r., lipcowy próg klasy różnił się od niego o&nbsp;co najmniej 10&nbsp;pkt. Sprawdziliśmy 592 grupy w&nbsp;92 warszawskich liceach.</p>
+<noscript>Włącz JavaScript, aby przeglądać grupy, lub skorzystaj z plików grupy.csv i licea.csv w tym samym katalogu.</noscript>
+<section class="gora" aria-label="Porównanie dla 592 grup ogólnodostępnych">
+ <div class="porownanie">
+  <h2>Jak często różnica wynosiła co najmniej 10&nbsp;pkt?</h2>
+  <div id="wykres"></div>
+  <p class="male uwaga">Porównujemy punkty widoczne w maju z minimum zakwalifikowanych w lipcu. Liczymy różnice w obie strony. Pełna szerokość każdego paska to 100% grup z danym rodzajem odniesienia.</p>
+ </div>
+ <div class="panel">
+  <div class="rzad">
+   <h2><label for="liczba">Przykładowy wynik</label></h2>
+   <div><input id="liczba" type="text" inputmode="decimal" value="160" maxlength="6" aria-describedby="punktyOpis"> pkt</div>
+  </div>
+  <input type="range" min="0" max="200" value="160" step="1" id="suwak" aria-label="Wynik w pełnych punktach">
+  <div id="symulacja" aria-live="polite"></div>
+  <span class="male" id="punktyOpis">Wpisz 0–200 pkt. Porównanie dotyczy 592 grup ogólnodostępnych w liceach. Sam wynik nie przesądza o przyjęciu.</span>
+ </div>
+</section>
+<aside class="przyklad">
+ <div class="nadtytul">Bielany · XLI LO im. Joachima Lelewela</div>
+ <p><button class="link" id="przyklad">Grupa 1AH</button> z rozszerzoną matematyką, fizyką i angielskim. W maju znaliśmy minimum szkoły z 2025 r. wynoszące <b>155 pkt</b>. W lipcu minimum tej grupy wyniosło <b>172,30 pkt</b>. Różnica to <b>17,30 pkt</b>.</p>
+</aside>
+<section id="grupy" aria-label="Wyszukiwarka grup">
+ <h2 tabindex="-1" id="tytulListy">Sprawdź szkołę i grupę</h2>
+ <p class="male">Wybierz „Wszystkie wyniki miasta”, aby zobaczyć również technika, szkoły branżowe i oddziały z dodatkowymi kryteriami. Filtry poniżej zmieniają tylko listę.</p>
+ <div class="filtry">
+  <label for="szukaj">Szkoła lub grupa<input id="szukaj" type="search" placeholder="np. Lelewela 1AH" autocomplete="off"></label>
+  <label for="zakres">Zakres<select id="zakres">
+   <option value="proba">592 grupy z porównania</option>
+   <option value="miasto">Wszystkie wyniki miasta</option>
+   <option value="powyzej">Powyżej wyniku dopiero w lipcu</option>
+   <option value="ponizej">W granicach wyniku dopiero w lipcu</option>
+   <option value="roznica">Różnica ≥ 10 pkt w próbie</option>
+   <option value="szkola">Tylko minimum szkoły w porównaniu</option>
+   <option value="brakPzo">Tylko w danych miasta</option>
+   <option value="brakMiasto">Tylko w ofercie PZO</option>
+   <option value="typ">Rozbieżny typ oddziału</option>
+   <option value="duzo">Minimum powyżej 200 pkt</option>
+  </select></label>
+  <label for="dzielnica">Dzielnica<select id="dzielnica"><option value="">Wszystkie</option></select></label>
+  <button id="reset">Wyczyść</button>
+ </div>
+ <div class="pasek">
+  <div id="wynik" role="status"></div>
+  <div id="strony"><button id="wstecz" aria-label="Poprzednia strona">←</button><span id="strona"></span><button id="dalej" aria-label="Następna strona">→</button></div>
+ </div>
+ <div class="kolumny" aria-hidden="true"><div>Szkoła i grupa</div><div>Odniesienie w maju</div><div>Min. 2026</div><div>Mediana</div><div>Maks.</div><div>Różnica</div></div>
+ <div id="lista"></div>
+</section>
+<footer>
+ <details><summary>Jak połączono dane i co oznaczają braki?</summary>
+  <p>Oferta PZO z 30 kwietnia obejmowała 1018 grup w 161 szkołach. Miasto podało 966 minimów. Po dzielnicy, nazwie szkoły i pełnym opisie grupy połączono jednoznacznie 963 wyniki, w tym 41 po ujednoliceniu skrótów lub zapisu zawodu. W 5 parach źródła inaczej określają typ oddziału. Nie połączono trzech zmienionych profili. Pozostało też 55 grup z PZO bez jednoznacznego wyniku.</p>
+  <p>Do porównania wybrano wyłącznie licea, typ ogólnodostępny w obu publikacjach i odniesienie z 2025 r. Różnica oznacza lipcowe minimum pomniejszone o wartość z aplikacji. Pokazujemy ją tylko dla tych 592 grup. Każdy próg jest historyczny. Liczba miejsc, kryteria i zainteresowanie klasą mogą się zmienić.</p>
+  <p>„Dokładny” i „przybliżony” to kategorie dopasowania klasy z poprzedniego naboru przez aplikację. Uwzględniają m.in. kod, profil, typ i języki. Nawet przy dokładnym dopasowaniu oferta języków mogła się zmienić.</p>
+  <p>„Laureat” to oryginalny wpis miasta. Kreska oznacza brak wartości lub wyłączenie z porównania. Dodatkowe sprawdziany mogą zmieniać skalę ocen. Wynik kwalifikacji poprzedza potwierdzenie woli przyjęcia.</p>
+ </details>
+ <div>Źródła · oferta PZO/Omikron, skoroszyt aplikacji z 1 maja oraz tabela zakwalifikowanych Biura Edukacji m.st. Warszawy z 20 lipca 2026 r. Zestawienie z 18 grudnia 2026 r.</div>
+ <div>Raport działa lokalnie. Nie wysyła podanych punktów do sieci.</div>
+</footer>
+</main>
+<script type="application/json" id="dane">__DANE_GRUP__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const bezAkcentow = s => s.toLocaleLowerCase("pl").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("ł","l");
+const fmt = new Intl.NumberFormat("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pkt = n => n == null ? "—" : typeof n === "number" ? fmt.format(n) : n;
+const dane = JSON.parse(el("dane").textContent);
+for (const d of dane) {
+ d.Dzielnica = d.Dzielnica.replaceAll("-", " ");
+ d.tekst = bezAkcentow([d.NazwaSzkoly,d.GrupaMiasto,d.OddzialNazwaPzo,d.Dzielnica].join(" "));
+}
+const proba = dane.filter(d=>d.WProbie);
+const poziomy = [
+ ["school_only","Tylko minimum szkoły"],
+ ["approximate","Przybliżony odpowiednik klasy"],
+ ["trusted","Dokładny odpowiednik klasy"]
+];
+function dodaj(rodzic,tag,tekst="",klasa="") {
+ const wezel = document.createElement(tag);
+ if (klasa) wezel.className=klasa;
+ wezel.textContent=tekst;
+ rodzic.append(wezel);
+ return wezel;
+}
+for (const [status,opis] of poziomy) {
+ const grupa = proba.filter(d=>d.ProgMatchStatus===status);
+ const n = grupa.filter(d=>Math.abs(d.RoznicaPkt)>=10).length;
+ const proc = 100*n/grupa.length;
+ const w = dodaj(el("wykres"),"div","","wiersz");
+ const rzad = dodaj(w,"div","","rzad");
+ dodaj(rzad,"strong",opis);
+ const opisLiczb = dodaj(rzad,"span",n+" z "+grupa.length+" ");
+ dodaj(opisLiczb,"b",proc.toFixed(1).replace(".",",")+"%","procent");
+ const tor = dodaj(w,"div","","tor");
+ tor.setAttribute("aria-hidden","true");
+ dodaj(tor,"div").style.width=proc+"%";
+}
+for (const dz of [...new Set(dane.map(d=>d.Dzielnica))].sort((a,b)=>a.localeCompare(b,"pl"))) {
+ el("dzielnica").add(new Option(dz,dz));
+}
+
+let punkty=160, strona=1;
+const naStrone=12;
+const filtry={
+ proba:d=>d.WProbie,
+ miasto:d=>d.Lp!=null,
+ powyzej:d=>d.WProbie && punkty!=null && d.Odniesienie<=punkty && d.Minimum2026>punkty,
+ ponizej:d=>d.WProbie && punkty!=null && d.Odniesienie>punkty && d.Minimum2026<=punkty,
+ roznica:d=>d.WProbie && Math.abs(d.RoznicaPkt)>=10,
+ szkola:d=>d.WProbie && d.ProgMatchStatus==="school_only",
+ brakPzo:d=>d.Dopasowanie==="tylko miasto",
+ brakMiasto:d=>d.Dopasowanie==="tylko PZO",
+ typ:d=>d.InnyTypOddzialu,
+ duzo:d=>d.Minimum2026>200
+};
+function otworz(zakres,slowa="") {
+ el("zakres").value=zakres;
+ el("szukaj").value=slowa;
+ el("dzielnica").value="";
+ odswiez();
+ el("tytulListy").focus({preventScroll:true});
+ el("grupy").scrollIntoView();
+}
+function zmienWynik() {
+ const panel=el("symulacja");
+ panel.replaceChildren();
+ const tekst=el("liczba").value.trim().replace(",",".");
+ const liczba=Number(tekst);
+ const dobry=/^\d{1,3}(?:\.\d{1,2})?$/.test(tekst) && liczba>=0 && liczba<=200;
+ punkty=dobry ? liczba : null;
+ el("liczba").setAttribute("aria-invalid",String(!dobry));
+ if (!dobry) {
+  dodaj(panel,"p","Wpisz liczbę od 0 do 200, np. 160,05.","wyroznij");
+ } else {
+  el("suwak").value=String(Math.round(punkty));
+  const liczby=dodaj(panel,"div","","liczby");
+  for (const [klucz,napis] of [["Odniesienie","W maju do "+tekst.replace(".",",")+" pkt"],["Minimum2026","W lipcu do "+tekst.replace(".",",")+" pkt"]]) {
+   const n=proba.filter(d=>d[klucz]<=punkty).length;
+   const glowna=dodaj(dodaj(liczby,"div",napis),"b",n+" ");
+   dodaj(glowna,"span","/ "+proba.length);
+  }
+  const zmiany=dodaj(panel,"p","Dopiero w lipcu próg przekroczył ten wynik w ");
+  const pokazywanie=(tryb)=>{
+   const n=proba.filter(filtry[tryb]).length;
+   const link=dodaj(zmiany,"button",n,"link");
+   link.setAttribute("aria-label","Pokaż grupy "+(tryb==="powyzej"?"powyżej":"poniżej")+" wyniku ("+n+")");
+   link.onclick=()=>otworz(tryb);
+   zmiany.append(n===1?" grupie":" grupach");
+  };
+  pokazywanie("powyzej");
+  zmiany.append(". Odwrotnie było w ");
+  pokazywanie("ponizej");
+  zmiany.append(".");
+ }
+ if (["powyzej","ponizej"].includes(el("zakres").value)) odswiez();
+}
+function wiersz(d) {
+ const r=dodaj(el("lista"),"article","","rekord");
+ const nazwa=dodaj(r,"div");
+ dodaj(nazwa,"b",d.NazwaSzkoly.trim());
+ dodaj(nazwa,"div",d.GrupaMiasto || d.OddzialNazwaPzo);
+ const zrodlo=d.Lp==null?"tylko PZO":"poz. "+d.Lp;
+ dodaj(nazwa,"small",d.Dzielnica+" · "+(d.TypOddzialuZrodlo||d.TypOddzialuPzo)+" · "+zrodlo);
+ if (d.InnyTypOddzialu) dodaj(nazwa,"small","Inny typ w PZO — "+d.TypOddzialuPzo,"wyroznij");
+ if (d.Dopasowanie==="tylko miasto") dodaj(nazwa,"small","Brak pary w kwietniowej ofercie","wyroznij");
+ if (d.Dopasowanie==="ujednolicony zapis") dodaj(nazwa,"small","W PZO — "+d.OddzialNazwaPzo);
+ function pole(nazwa,wartosc,klasa="") {
+  const x=dodaj(r,"div","",klasa);
+  dodaj(x,"span",nazwa,"pole");
+  x.setAttribute("role","group");
+  x.setAttribute("aria-label",nazwa+" "+wartosc);
+  x.append(wartosc);
+  return x;
+ }
+ const przed=pole("Odniesienie w maju",pkt(d.Odniesienie));
+ if (d.Odniesienie!=null) {
+  const poziom=d.ProgMatchStatus==="school_only"?"minimum szkoły":d.ProgMatchStatus==="trusted"?"klasa":"klasa, przybliżenie";
+  dodaj(przed,"small",poziom+" · "+d.RokOdniesienia);
+ }
+ pole("Min. 2026",pkt(d.Minimum2026),"prog");
+ pole("Mediana",pkt(d.Mediana2026));
+ pole("Maks.",pkt(d.Maksimum2026));
+ pole("Różnica",d.WProbie ? (d.RoznicaPkt>0?"+":"")+pkt(d.RoznicaPkt) : "—");
+}
+function wyswietl() {
+ const slowa=bezAkcentow(el("szukaj").value.trim()).split(/\s+/);
+ const dz=el("dzielnica").value,zakres=filtry[el("zakres").value];
+ const widok=dane.filter(d=>zakres(d) && (!dz||d.Dzielnica===dz) && slowa.every(s=>d.tekst.includes(s)));
+ const stron=Math.ceil(widok.length/naStrone);
+ el("lista").replaceChildren();
+ widok.slice((strona-1)*naStrone,strona*naStrone).forEach(wiersz);
+ el("wynik").textContent="Liczba grup — "+widok.length;
+ el("strona").textContent=(stron ? strona : 0)+" / "+stron;
+ el("wstecz").disabled=strona<=1;
+ el("dalej").disabled=strona>=stron;
+}
+function odswiez() {strona=1; wyswietl()}
+el("przyklad").onclick=()=>otworz("proba","Lelewela 1AH");
+el("reset").onclick=()=>otworz("proba");
+el("suwak").oninput=()=>{el("liczba").value=el("suwak").value;zmienWynik()};
+el("liczba").oninput=zmienWynik;
+el("szukaj").oninput=odswiez;
+el("dzielnica").onchange=odswiez;
+el("zakres").onchange=odswiez;
+el("wstecz").onclick=()=>{strona--;wyswietl()};
+el("dalej").onclick=()=>{strona++;wyswietl()};
+zmienWynik();
+odswiez();
+</script>
+</body>
+</html>

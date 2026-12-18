@@ -21,7 +21,7 @@ from scripts.api_clients.googlemaps_api import (
     get_next_weekday_time,
     get_travel_times_batch,
 )
-from scripts.config.constants import ALL_SUBJECTS
+from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
 from scripts.data_processing.load_minimum_points import load_min_points
 from scripts.data_processing.get_data_pzo_omikron import (
     DEFAULT_BASE_URL as PZO_BASE_URL,
@@ -689,7 +689,7 @@ def load_thresholds(year_cfg: dict[str, Any]) -> pd.DataFrame:
         df_source["threshold_label"] = source.get(
             "threshold_label", f"progi {threshold_year}"
         )
-        df_source["threshold_source"] = source.get("source_url", str(path))
+        df_source["threshold_source"] = source.get("source_url") or source["path"]
         df_source["SzkolaIdentyfikator"] = df_source["NazwaSzkoly"].apply(
             normalize_name
         )
@@ -940,18 +940,18 @@ def read_app_workbook_sheets(path: Path) -> dict[str, pd.DataFrame]:
 
 
 def restore_year_ranking_columns(sheet_name: str, df: pd.DataFrame) -> pd.DataFrame:
+    """Przywraca ranking rocznika w pierwotnym miejscu w arkuszu."""
     if sheet_name not in {"schools", "classes"} or df.empty:
         return df
 
-    df = df.copy()
-    if "RankingPozRokuDanych" in df.columns:
-        df["RankingPoz"] = df["RankingPozRokuDanych"]
-    if "RankingPozTekstRokuDanych" in df.columns:
-        df["RankingPozTekst"] = df["RankingPozTekstRokuDanych"]
+    roczne = {
+        f"{kolumna}RokuDanych": kolumna
+        for kolumna in ("RankingPoz", "RankingPozTekst")
+        if f"{kolumna}RokuDanych" in df
+    }
     return df.drop(
         columns=[
-            "RankingPozRokuDanych",
-            "RankingPozTekstRokuDanych",
+            *roczne.values(),
             "RankingPozNajnowszy",
             "RankingPozTekstNajnowszy",
             "RankingRok",
@@ -959,7 +959,7 @@ def restore_year_ranking_columns(sheet_name: str, df: pd.DataFrame) -> pd.DataFr
             "Ranking_lata",
         ],
         errors="ignore",
-    )
+    ).rename(columns=roczne)
 
 
 def merge_existing_year_sheets(
@@ -1299,15 +1299,7 @@ def add_common_class_columns(df_classes: pd.DataFrame) -> pd.DataFrame:
 
     if "PrzedmiotyRozszerzone" not in df_classes.columns:
         df_classes["PrzedmiotyRozszerzone"] = ""
-    for subject in ALL_SUBJECTS:
-        pattern = rf"(?i)\b{re.escape(subject)}\b"
-        df_classes[subject] = (
-            df_classes["PrzedmiotyRozszerzone"]
-            .fillna("")
-            .astype(str)
-            .str.contains(pattern, na=False)
-            .astype(int)
-        )
+    uzupelnij_rozszerzenia(df_classes)
     return df_classes
 
 
@@ -1364,6 +1356,22 @@ def reference_schools_from_cache(location_cache: pd.DataFrame) -> pd.DataFrame:
     return refs[required].drop_duplicates("SzkolaIdentyfikator")
 
 
+def wybierz_po_nazwie(kandydaci: pd.DataFrame, nazwa: str) -> pd.DataFrame:
+    """Przy wspólnym adresie preferuje jednoznaczną pełną nazwę starej szkoły.
+
+    PZO dodaje nazwę zespołu szkół. Podobieństwo całych napisów potrafi wtedy
+    wybrać inną szkołę z tego budynku. Granica słowa odróżnia nr 7 od nr 70.
+    """
+    if len(kandydaci) < 2:
+        return kandydaci
+    zgodne = kandydaci[
+        kandydaci["name_key"].map(
+            lambda k: bool(k) and (nazwa + " ").startswith(k + " ")
+        )
+    ]
+    return zgodne if len(zgodne) == 1 else kandydaci
+
+
 def attach_stable_school_ids(
     df_schools: pd.DataFrame,
     df_classes: pd.DataFrame,
@@ -1394,7 +1402,7 @@ def attach_stable_school_ids(
 
             exact_address = candidates[candidates["addr_key"].eq(address_key)]
             if not exact_address.empty:
-                scored = exact_address.copy()
+                scored = wybierz_po_nazwie(exact_address, name_key).copy()
                 scored["score"] = scored["name_key"].apply(
                     lambda value: difflib.SequenceMatcher(None, name_key, value).ratio()
                 )
@@ -1994,24 +2002,28 @@ def build_class_details(
 def attach_pzo_cached_travel_time(
     df_schools: pd.DataFrame, location_cache: pd.DataFrame
 ) -> pd.DataFrame:
+    """Preferuje zapis PZO przed danymi tej samej szkoły z innego źródła."""
     schools = df_schools.copy()
-    if location_cache.empty or "SzkolaIdentyfikator" not in location_cache.columns:
-        schools["CzasDojazdu"] = None
+    if "CzasDojazdu" not in location_cache:
+        if "CzasDojazdu" not in schools:
+            schools["CzasDojazdu"] = None
         return schools
-    cols = [
-        col
-        for col in ["SzkolaIdentyfikator", "CzasDojazdu"]
-        if col in location_cache.columns
-    ]
-    if len(cols) == 2:
-        schools = schools.drop(columns=["CzasDojazdu"], errors="ignore").merge(
-            location_cache[cols]
-            .dropna(subset=["SzkolaIdentyfikator"])
-            .drop_duplicates("SzkolaIdentyfikator"),
-            on="SzkolaIdentyfikator",
-            how="left",
+
+    for klucz in ("SzkolaIdentyfikator", "source_school_id"):
+        if klucz not in schools or klucz not in location_cache:
+            continue
+        czasy = (
+            location_cache.dropna(subset=[klucz])
+            .drop_duplicates(klucz)
+            .set_index(klucz)["CzasDojazdu"]
         )
-    if "CzasDojazdu" not in schools.columns:
+        # Trafienie po identyfikatorze źródła ma pierwszeństwo, również
+        # gdy dla danej szkoły nie udało się ustalić czasu dojazdu.
+        dopasowane = schools[klucz].isin(czasy.index)
+        schools.loc[dopasowane, "CzasDojazdu"] = schools.loc[dopasowane, klucz].map(
+            czasy
+        )
+    if "CzasDojazdu" not in schools:
         schools["CzasDojazdu"] = None
     return schools
 
