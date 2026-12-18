@@ -29,12 +29,16 @@ def test_klient_mcp_odkrywa_tylko_odczyt_i_przechodzi_od_wos_do_porownania(monke
     async def rozmowa():
         async with Client(serwer) as klient:
             narzedzia = (await klient.list_tools()).tools
+            assert "Zacznij od" not in klient.instructions
+            assert all(n.name in klient.instructions for n in narzedzia)
+            assert "2025" in klient.instructions and "2026" in klient.instructions
             assert {n.name for n in narzedzia} == {
                 "wyszukaj_klasy",
                 "porownaj_klasy",
                 "sprawdz_progi",
                 "znajdz_szkoly",
                 "analizuj_rekrutacje",
+                "dopasuj_klasy",
             }
             for n in narzedzia:
                 assert n.annotations.read_only_hint
@@ -79,6 +83,9 @@ def test_mcp_odrzuca_nadmiarowe_i_nieprawidlowe_parametry():
             for argumenty in (
                 {"rok": 2024},
                 {"limit": 21},
+                {"format": "compact", "limit": 201},
+                {"format": "nie-odsyłaj"},
+                {"sortowanie": "nie-odsyłaj"},
                 {"pomin": -1},
                 {"filtry": {"minimum_do": 201}},
                 {"filtry": {"minimum_od": 172, "minimum_do": 170}},
@@ -91,6 +98,18 @@ def test_mcp_odrzuca_nadmiarowe_i_nieprawidlowe_parametry():
                 wynik = await klient.call_tool("wyszukaj_klasy", argumenty)
                 assert wynik.is_error
                 assert "nie-odsyłaj" not in wynik.content[0].text
+            for nazwa, parametry in [
+                ("dopasuj_klasy", {"punkty": True}),
+                ("dopasuj_klasy", {"punkty": -0.5}),
+                ("dopasuj_klasy", {"punkty": 200.01}),
+                ("dopasuj_klasy", {"punkty": 165, "margines": -1}),
+                ("dopasuj_klasy", {"punkty": 165, "imie": "nie-odsyłaj"}),
+                ("analizuj_rekrutacje", {"grupuj_po": "nie-odsyłaj"}),
+                ("analizuj_rekrutacje", {"statystyki": ["nie-odsyłaj"]}),
+                ("analizuj_rekrutacje", {"statystyki": []}),
+            ]:
+                wynik = await klient.call_tool(nazwa, parametry)
+                assert wynik.is_error and "nie-odsyłaj" not in wynik.content[0].text
             for wybor in (
                 [],
                 ["53971"] * 2,

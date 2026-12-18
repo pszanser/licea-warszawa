@@ -19,6 +19,17 @@ def klucz_szkoly(*ramki: pd.DataFrame) -> str:
     return "SzkolaIdentyfikator"
 
 
+def etykiety_szkol(szkoly: pd.DataFrame, klucz: str) -> pd.Series:
+    """Rozróżnia placówki o tej samej nazwie bez zmiany nazw źródłowych."""
+    szkola = szkoly.drop_duplicates(klucz).set_index(klucz)
+    nazwy = szkola["NazwaSzkoly"]
+    adresy = szkola["AdresSzkoly"].fillna("")
+    opisy = nazwy.where(~nazwy.duplicated(keep=False), nazwy + " · " + adresy)
+    return opisy.where(
+        ~opisy.duplicated(keep=False), opisy + " · " + opisy.index.astype(str)
+    )
+
+
 def punkty(wartosc: object) -> str:
     """Prezentuje obie cyfry po przecinku, zachowuje opis maksimum i braki."""
     if pd.isna(wartosc):
@@ -110,6 +121,10 @@ def tabela_klas(klasy: pd.DataFrame) -> pd.DataFrame:
         "LiczbaMiejsc": "Miejsca",
     }
     wynik = klasy.loc[:, [k for k in kolumny if k in klasy]].rename(columns=kolumny)
+    if "ProfilDoWyswietlenia" in klasy:
+        wynik["Rozszerzenia"] = klasy["ProfilDoWyswietlenia"].fillna(
+            wynik["Rozszerzenia"]
+        )
     if "JezykiObceIkonyOpis" in klasy and "Języki" in wynik:
         opis = klasy["JezykiObceIkonyOpis"].fillna("").str.strip()
         wynik["Języki"] = opis.where(opis.ne(""), wynik["Języki"])
@@ -145,6 +160,7 @@ def tabela_szkol(szkoly: pd.DataFrame, liczebnosci: dict) -> pd.DataFrame:
             "NazwaSzkoly",
             "Dzielnica",
             "RankingPoz",
+            "RankingRok",
             "Prog_min_szkola",
             "Prog_szkola_threshold_year",
         ]
@@ -152,14 +168,20 @@ def tabela_szkol(szkoly: pd.DataFrame, liczebnosci: dict) -> pd.DataFrame:
         columns={
             "NazwaSzkoly": "Nazwa szkoły",
             "RankingPoz": "Ranking",
+            "RankingRok": "Rok rankingu",
             "Prog_min_szkola": "Minimum szkoły",
             "Prog_szkola_threshold_year": "Rok minimum",
         }
     )
     wynik.insert(
-        3,
+        4,
         "Liczba pasujących klas",
         szkoly[klucz_szkoly(szkoly)].map(liczebnosci).fillna(0).astype(int),
+    )
+    wynik["Rok rankingu"] = (
+        pd.to_numeric(wynik["Rok rankingu"], errors="coerce")
+        .astype("Int64")
+        .where(wynik["Ranking"].notna())
     )
     wynik["Rok minimum"] = pd.to_numeric(wynik["Rok minimum"], errors="coerce").astype(
         "Int64"

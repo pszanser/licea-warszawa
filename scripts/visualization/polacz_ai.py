@@ -27,7 +27,7 @@ def przycisk_polaczenia(rok: int) -> None:
 @st.dialog("Połącz ze swoim AI", width="medium", on_dismiss=_zamknij_instrukcje)
 def _pokaz_instrukcje(rok: int) -> None:
     """Pokazuje kroki dla wybranego czatu i próbę bez prywatnych danych sesji."""
-    st.write("Twój czat może wyszukać klasy i podać link do ich porównania.")
+    st.write("Twój czat może znaleźć klasy, porównać progi i otworzyć wyniki na mapie.")
     with st.container(key="polaczenie_ai"):
         chatgpt, claude, agent = st.tabs(["ChatGPT", "Claude", "Agent lokalny"])
         with chatgpt:
@@ -41,7 +41,7 @@ def _pokaz_instrukcje(rok: int) -> None:
             st.markdown(
                 "3. Wybierz **No authentication**. Przeczytaj ostrzeżenie. Jeśli ufasz "
                 "serwerowi, potwierdź i wybierz **Create as a plugin**.\n"
-                "4. Sprawdź pięć funkcji tylko do odczytu i zainstaluj wtyczkę przyciskiem **+**. "
+                "4. Sprawdź sześć funkcji tylko do odczytu i zainstaluj wtyczkę przyciskiem **+**. "
                 "W nowej rozmowie wpisz **@** i wybierz **Licea Warszawa**."
             )
             st.caption(
@@ -89,6 +89,21 @@ def _pokaz_instrukcje(rok: int) -> None:
             "Sprawdź, czy czat skorzystał z Licea Warszawa "
             f"i czy link otwiera trzy klasy z {rok} r."
         )
+        with st.expander("Zapytaj też o rozszerzenia i punkty"):
+            st.code(
+                f"Znajdź w ofercie {rok} klasy z rozszerzoną matematyką bez fizyki "
+                "w TOP 50 warszawskich liceów. Oddziel opcje do wyboru od stałych "
+                "profili. Zaznacz, co warto potwierdzić w szkole. Podaj link do mapy.",
+                language=None,
+                wrap_lines=True,
+            )
+            st.code(
+                f"Dla przykładowych 165 pkt pokaż klasy z matematyką z {rok} r., "
+                "w których minimum różniło się o najwyżej 5 pkt. Ile jest takich klas? "
+                "Porównaj trzy najbliższe wyniki. Pomiń inne skale punktowe.",
+                language=None,
+                wrap_lines=True,
+            )
     st.markdown(
         "**Bez konfiguracji** · W zakładce **Porównaj** wybierz od 1 do 5 klas. "
         "Otwórz **Zapytaj AI** i wklej gotowe pytanie do dowolnego czatu."

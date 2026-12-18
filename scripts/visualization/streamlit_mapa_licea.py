@@ -41,7 +41,7 @@ FILTER_HELPS = {
     "school_names": "Filtrowanie konkretnych szkół wg ich nazw",
     "class_types": "np. ogólny [O] lub dwujęzyczny [D]/[DW]",
     "wanted_subjects": "Klasa musi oferować wszystkie wybrane rozszerzenia. WOS to wiedza o społeczeństwie. Historia i historia sztuki są osobnymi przedmiotami.",
-    "avoided_subjects": "Klasa nie może ich mieć",
+    "avoided_subjects": "Pomijamy rozszerzenia obowiązkowe. Gdy opis potwierdza wybór, sprawdzamy, czy można ominąć te przedmioty.",
     "first_languages": "Klasa musi oferować wybrany pierwszy język",
     "first_language_levels": "Działa tylko dla roczników z informacją o poziomie",
     "second_languages": "Klasa musi oferować wybrany drugi język",
@@ -52,6 +52,7 @@ FILTER_HELPS = {
 
 FILTER_DEFAULTS = {
     "school_type": [],
+    "districts": [],
     "school_names": [],
     "class_types": [],
     "wanted_subjects": [],
@@ -111,6 +112,8 @@ from visualization.generate_map import (
 )
 from visualization import plots
 from visualization.release_notes import load_latest_release_notes
+from scripts.asystent.linki import ustawienia_z_linku
+from scripts.data_processing.profile_klas import plan_klasy
 from scripts.data_processing.wyniki_2026 import (
     DATA_WYNIKOW,
     ETAP_WYNIKOW,
@@ -138,6 +141,7 @@ from scripts.visualization.porownywarka import (
     rok_z_linku,
 )
 from visualization.tabele import (
+    etykiety_szkol,
     klucz_szkoly,
     punkty,
     eksport_excel,
@@ -447,13 +451,16 @@ def create_schools_map_streamlit(
     return m
 
 
-@st.cache_data(show_spinner=False)
-def get_unique_school_names(df_schools):
-    """
-    Get sorted unique school names from the dataframe.
-    This function is cached by Streamlit to avoid recomputing on every rerun.
-    """
-    return sorted(df_schools["NazwaSzkoly"].unique())
+def get_unique_school_names(
+    df_schools: pd.DataFrame, etykiety: pd.Series | None = None
+) -> list[str]:
+    """Zwraca etykiety filtra. Przy powtórzonych nazwach uwzględnia adres szkoły."""
+    nazwy = (
+        df_schools["NazwaSzkoly"]
+        if etykiety is None
+        else df_schools[etykiety.index.name].map(etykiety)
+    )
+    return sorted(nazwy.dropna().unique())
 
 
 def get_filter_ranking_year(df_schools: pd.DataFrame, fallback_year: int) -> int:
@@ -606,7 +613,7 @@ def _build_fit_dataframe_column_config() -> dict:
         ),
         "Ranking": st.column_config.NumberColumn(
             "Ranking",
-            help="Pozycja szkoły w rankingu Perspektyw.",
+            help="Pozycja w rankingu warszawskich liceów Perspektyw. Sprawdź rok rankingu dla szkoły.",
             format="%.0f",
         ),
         "Dojazd": st.column_config.LinkColumn(
@@ -720,7 +727,7 @@ def _render_summary_value(label: str, value: object) -> None:
 
 
 def _render_pzo_class_summary(detail: pd.Series, class_row: pd.Series) -> None:
-    profil, wybor = plan_rozszerzen(detail)
+    profil, wybor = plan_rozszerzen(class_row)
     profile_value = profil or display_cell(detail.get("Zawod"), "")
     pierwszy = opis_jezykow(class_row.get("JezykiPierwszeOpcje"))
     drugi = opis_jezykow(class_row.get("JezykiDrugieOpcje"))
@@ -743,6 +750,11 @@ def _render_pzo_class_summary(detail: pd.Series, class_row: pd.Series) -> None:
             _render_summary_value("Języki", language_value)
     if wybor:
         st.caption(f"Do wyboru · {wybor}")
+    if pd.notna(class_row.get("UwagaProfilu")):
+        st.info(class_row["UwagaProfilu"])
+    plan = plan_klasy(class_row)
+    if plan and plan.zrodlo:
+        st.caption(f"[Sprawdź źródło informacji o profilu ↗]({plan.zrodlo})")
     etykieta, wartosc = opis_odniesienia(class_row)
     if wartosc is not None:
         pewnosc = threshold_certainty_display(class_row.get("ProgUsedLevel"))
@@ -772,7 +784,11 @@ def _render_pzo_class_details(
         detail = class_row
 
     st.markdown("**Szczegóły wybranej klasy 2026**")
-    st.markdown(f"#### {display_cell(detail.get('OddzialNazwa'))}")
+    nazwa = display_cell(detail.get("OddzialNazwa"))
+    if pd.notna(class_row.get("ProfilDoWyswietlenia")):
+        # Pełna nazwa PZO bywa sprzeczna z opisem albo wylicza całą pulę.
+        nazwa = "Klasa " + display_cell(class_row.get("OddzialKod"), nazwa)
+    st.markdown(f"#### {nazwa}")
     przycisk_porownania(class_row, miejsce)
     if "Minimum2026" in class_row:
         pokaz_wynik_klasy(class_row)
@@ -797,7 +813,7 @@ def _render_pzo_class_details(
                 ("Typ grupy", detail.get("TypOddzialu")),
                 ("Identyfikator", detail.get("OddzialKod")),
                 ("Liczba oddziałów", detail.get("LiczbaOddzialow")),
-                ("Rozszerzenia", detail.get("PrzedmiotyRozszerzone")),
+                ("Rozszerzenia w polu PZO", detail.get("PrzedmiotyRozszerzone")),
                 ("Zawód", detail.get("Zawod")),
                 ("Dyscyplina sportowa", detail.get("DyscyplinaSportowa")),
                 (
@@ -954,11 +970,12 @@ def _render_pzo_map_school_details(
         f"{display_cell(school_source.get('AdresSzkoly'))}"
     )
 
-    ranking_value = school_row.get("RankingPoz")
-    if display_cell(ranking_value, ""):
-        ranking_display = format_points_display(ranking_value)
-    else:
-        ranking_display = format_points_display(school_source.get("RankingPoz"))
+    ranking = school_row if pd.notna(school_row.get("RankingPoz")) else school_source
+    ranking_display = format_points_display(ranking.get("RankingPoz"))
+    rok_rankingu = ranking.get("RankingRok")
+    etykieta_rankingu = "Ranking"
+    if pd.notna(rok_rankingu) and pd.notna(ranking.get("RankingPoz")):
+        etykieta_rankingu += f" · {int(rok_rankingu)}"
     with st.grid(4, min_column_width=160):
         st.metric("Pasujące klasy 2026", len(school_classes))
         if "Minimum2026" in school_classes:
@@ -986,7 +1003,11 @@ def _render_pzo_map_school_details(
             st.metric(
                 "Zakres progów 2025", threshold_range_display(legacy_school_classes)
             )
-        st.metric("Ranking", ranking_display)
+        st.metric(
+            etykieta_rankingu,
+            ranking_display,
+            help="Ranking warszawskich liceów Perspektyw.",
+        )
     info_col, links_col = st.columns([2, 1], vertical_alignment="top")
     with info_col:
         _detail_metric_grid(
@@ -1268,6 +1289,11 @@ Wybrane rozszerzenia są filtrem. Brak rankingu daje zero w tej składowej.
         f"startowego, maksymalnie {shortlist_limit} najbliższych."
     )
 
+    if "ProfilDoWyswietlenia" in fit_results:
+        fit_results = fit_results.copy()
+        fit_results["PrzedmiotyRozszerzone"] = fit_results[
+            "ProfilDoWyswietlenia"
+        ].fillna(fit_results["PrzedmiotyRozszerzone"])
     school_summary = _summarize_best_schools_for_display(fit_results)
     do_sprawdzenia = fit_results[fit_results["FitScore"].isna()].copy()
     fit_results = fit_results[fit_results["FitScore"].notna()].copy()
@@ -1474,6 +1500,9 @@ def pokaz_przewodnik() -> None:
 W panelu po lewej ustaw rok i filtry. Na telefonie otwórz panel strzałką
 w lewym górnym rogu. Zaznacz wszystkie rozszerzenia, których szukasz.
 Język obcy możesz wybrać niezależnie od rozszerzeń.
+Gdy szkoła pozwala wybrać przedmioty z puli, szukamy możliwego zestawu.
+Na przykład w Witkacym możesz wybrać matematykę bez fizyki.
+Uruchomienie grupy zależy od liczby chętnych.
 
 **2. Sprawdź klasy**
 
@@ -1515,6 +1544,8 @@ def resetuj_filtry() -> None:
         "punktacja_lipiec",
         "minimum_od",
         "minimum_do",
+        "minimum_od_2025",
+        "minimum_do_2025",
         "viz_selected_charts",
         "fit_start_source",
         "fit_address_input",
@@ -1580,9 +1611,16 @@ def main():
     default_year = get_default_year_cached(
         latest_excel_file, data_version, tuple(available_years)
     )
+    link_filtrow = (
+        "szukaj" in st.query_params
+        and "klasa" not in st.query_params
+        and not st.session_state.get("link_odczytany")
+    )
     selected_year_state = rok_z_linku(available_years) or st.session_state.get(
         "selected_year"
     )
+    if link_filtrow and st.query_params.get("rok") in {str(r) for r in available_years}:
+        selected_year_state = int(st.query_params["rok"])
     if selected_year_state not in available_years:
         st.session_state.pop("selected_year", None)
         selected_year_state = default_year
@@ -1698,6 +1736,25 @@ def main():
             przycisk_polaczenia(selected_year)
     available_subjects = get_subjects_from_dataframe(df_classes_raw)
     available_languages = get_language_filter_options_from_dataframe(df_classes_raw)
+    id_szkoly = klucz_szkoly(df_schools_raw, df_classes_raw)
+    etykiety = etykiety_szkol(df_schools_raw, id_szkoly)
+    if link_filtrow:
+        try:
+            ustawienia = ustawienia_z_linku(
+                {p: st.query_params.get_all(p) for p in st.query_params},
+                df_classes_raw,
+                available_subjects,
+                available_languages,
+                etykiety,
+            )
+        except ValueError:
+            st.warning(
+                "Link do wyszukiwania zawiera niedostępne filtry. Nie zastosowaliśmy ich. Wybierz kryteria w panelu."
+            )
+        else:
+            st.session_state.update(ustawienia)
+        # Dalsze ręczne zmiany i reset nie mogą przywracać starego zestawu.
+        st.query_params.clear()
     available_class_types = (
         sorted(df_classes_raw["TypOddzialu"].dropna().unique())
         if "TypOddzialu" in df_classes_raw.columns
@@ -1718,8 +1775,20 @@ def main():
             help=FILTER_HELPS["school_type"],
         )
 
-        st.subheader(f"Ranking Perspektyw {int(ranking_year)}")
+        dzielnice = st.multiselect(
+            "Dzielnica",
+            sorted(df_classes_raw["Dzielnica"].dropna().unique()),
+            key="districts",
+            placeholder="Wszystkie dzielnice",
+        )
+        st.subheader("Ranking Perspektyw")
+        st.caption(
+            f"Licea warszawskie · ostatnia dostępna pozycja każdej szkoły do {int(ranking_year)} r."
+        )
         ranking_options = [None, 10, 20, 30, 40, 50, 75, 100]
+        top = st.session_state.get("ranking_top")
+        if top is not None and top not in ranking_options:
+            ranking_options.append(top)
 
         def _format_ranking_option(value):
             return "Wszystkie" if value is None else f"TOP {value}"
@@ -1748,7 +1817,7 @@ def main():
                 df_for_names["RankingPoz"] <= max_ranking_poz_filter
             ]
 
-        school_names = get_unique_school_names(df_for_names)
+        school_names = get_unique_school_names(df_for_names, etykiety)
         selected_school_names = st.multiselect(
             FILTER_LABELS["school_names"],
             school_names,
@@ -1823,6 +1892,7 @@ def main():
             selected_second_language_levels = []
 
         zasady = "Wszystkie"
+        od_2025 = do_2025 = None
         if lipiec:
             st.subheader("Wyniki klas · lipiec 2026")
             zasady = st.selectbox(
@@ -1864,6 +1934,40 @@ def main():
                 "Wpisz zakres minimum zakwalifikowanych. Puste pola pozostawiają także klasy bez wyniku. Niektóre oddziały stosują inną skalę."
             )
         else:
+            if selected_year == 2025:
+                with st.expander(
+                    "Minimum klasy · 2025",
+                    expanded=any(
+                        st.session_state.get(k) is not None
+                        for k in ("minimum_od_2025", "minimum_do_2025")
+                    ),
+                ):
+                    st.caption(
+                        "Tylko klasy ogólnodostępne z wynikiem z 2025 r. w skali 0–200. Filtr minimum szkoły jest osobno."
+                    )
+                    od, do = st.columns(2)
+                    od_2025 = od.number_input(
+                        "Od",
+                        value=None,
+                        min_value=0.0,
+                        max_value=200.0,
+                        step=0.05,
+                        key="minimum_od_2025",
+                    )
+                    do_2025 = do.number_input(
+                        "Do",
+                        value=None,
+                        min_value=0.0,
+                        max_value=200.0,
+                        step=0.05,
+                        key="minimum_do_2025",
+                    )
+                    if (
+                        od_2025 is not None
+                        and do_2025 is not None
+                        and od_2025 > do_2025
+                    ):
+                        st.warning("Dolna granica jest większa od górnej.")
             progi_label = "Progi punktowe szkoły"
             if pd.notna(threshold_label) and str(threshold_label).strip():
                 progi_label = f"{progi_label} ({threshold_label})"
@@ -1925,13 +2029,27 @@ def main():
         df_schools_by_type = df_schools_raw
 
     if selected_school_names:
+        wybrane_id = etykiety[etykiety.isin(selected_school_names)].index
         df_classes_by_type = df_classes_by_type[
-            df_classes_by_type["NazwaSzkoly"].isin(selected_school_names)
+            df_classes_by_type[id_szkoly].isin(wybrane_id)
         ]
         df_schools_by_type = df_schools_by_type[
-            df_schools_by_type["NazwaSzkoly"].isin(selected_school_names)
+            df_schools_by_type[id_szkoly].isin(wybrane_id)
         ]
 
+    if dzielnice:
+        df_classes_by_type = df_classes_by_type.loc[
+            df_classes_by_type["Dzielnica"].isin(dzielnice)
+        ]
+    if od_2025 is not None or do_2025 is not None:
+        df_classes_by_type = df_classes_by_type.loc[
+            df_classes_by_type["TypOddzialu"].eq("O")
+            & df_classes_by_type["threshold_year"].eq(2025)
+            & df_classes_by_type["Prog_min_klasa"].between(
+                od_2025 if od_2025 is not None else 0,
+                do_2025 if do_2025 is not None else 200,
+            )
+        ]
     if zasady != "Wszystkie":
         ma_wynik = df_classes_by_type["Minimum2026"].notna()
         zwykle = df_classes_by_type["Punktacja2026"].eq(ZWYKLA_SKALA)
@@ -1965,6 +2083,9 @@ def main():
             max_class_points_filter is not None,
             zasady != "Wszystkie",
             bool(selected_school_types),
+            bool(dzielnice),
+            od_2025 is not None,
+            do_2025 is not None,
             bool(selected_class_types),
             bool(selected_school_names),
             bool(selected_first_languages),
@@ -1992,6 +2113,12 @@ def main():
     )
 
     filter_entries = []
+    if dzielnice:
+        filter_entries.append(("Dzielnica", ", ".join(dzielnice)))
+    if od_2025 is not None:
+        filter_entries.append(("Minimum klasy 2025 od (skala 0–200)", od_2025))
+    if do_2025 is not None:
+        filter_entries.append(("Minimum klasy 2025 do (skala 0–200)", do_2025))
     if selected_school_types:
         filter_entries.append(("Typ szkoły", ", ".join(selected_school_types)))
     if selected_class_types:
@@ -2020,7 +2147,7 @@ def main():
         )
     if max_ranking_poz_filter is not None:
         filter_entries.append(
-            (f"Ranking Perspektyw {int(ranking_year)} TOP", max_ranking_poz_filter)
+            ("Perspektywy · licea warszawskie TOP", max_ranking_poz_filter)
         )
     if zasady != "Wszystkie":
         filter_entries.append(("Punktacja", zasady))
@@ -2055,6 +2182,21 @@ def main():
         with st.expander(f"🔎 Aktywne filtry ({len(filter_entries)})", expanded=True):
             for label, value in filter_entries:
                 st.markdown(f"- **{label}:** {value}")
+            if (
+                wanted_subjects_filter or avoided_subjects_filter
+            ) and "WariantRozszerzen" in df_filtered_classes:
+                wybor_profilu = int(
+                    df_filtered_classes["WariantRozszerzen"].notna().sum()
+                )
+                uwagi_profilu = int(df_filtered_classes["UwagaProfilu"].notna().sum())
+                if wybor_profilu:
+                    st.caption(
+                        f"Grupy z wyborem rozszerzeń · {wybor_profilu}. Można ułożyć pasujący zestaw. Sprawdź warunki utworzenia grupy w szkole."
+                    )
+                if uwagi_profilu:
+                    st.caption(
+                        f"Grupy wymagające sprawdzenia profilu · {uwagi_profilu}. Szczegóły znajdziesz na karcie klasy i w porównaniu."
+                    )
 
     # Najpierw odczytujemy klik z poprzedniego renderu zapisany przez st_folium
     # w session_state["schools_map"]. Dzięki temu możemy zaktualizować punkt startowy
@@ -2495,11 +2637,15 @@ def main():
                 )
 
         if "cooccurrence" in selected_charts:
-            fig = plots.heatmap_subject_cooccurrence(df_filtered_classes)
+            fig = plots.heatmap_subject_cooccurrence(
+                df_filtered_classes,
+                szukane=wanted_subjects_filter,
+                unikane=avoided_subjects_filter,
+            )
             if fig:
                 pokaz_wykres(fig)
                 st.caption(
-                    "Im intensywniejszy kolor, tym częściej dane przedmioty występują razem."
+                    "Kolor pokazuje, ile grup oferuje daną parę. W klasach z wyborem liczymy tylko pary możliwe przy ustawionych filtrach."
                 )
             else:
                 st.info("Brak danych o rozszerzeniach w wybranych klasach.")

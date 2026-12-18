@@ -1,11 +1,14 @@
 """Przejście przez interfejs na wersjonowanym skoroszycie, bez Google Maps."""
 
+from collections import Counter
 from io import BytesIO
 from pathlib import Path
 from shutil import copyfile
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
+import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
@@ -58,7 +61,7 @@ def test_filtr_wos_nie_przenosi_zaznaczenia_na_inna_klase(monkeypatch):
 
     app.multiselect(key="wanted_subjects").set_value(["wos"]).run()
     assert not app.exception
-    assert len(app.dataframe[0].value) == 129
+    assert len(app.dataframe[0].value) == 130  # także potwierdzony profil 1h w I LO
     assert not any(str(b.key).startswith("dodaj_lista_") for b in app.button)
     app.session_state[app.dataframe[0].key] = wybor
     app.run()
@@ -110,11 +113,15 @@ def test_roczniki_filtry_i_dopasowanie_bez_klucza(monkeypatch):
     rozszerzenia = app.multiselect(key="wanted_subjects")
     assert {"historia sztuki", "wos", "filozofia"} <= set(rozszerzenia.options)
     rozszerzenia.set_value(["wos"]).run()
-    assert len(app.dataframe[0].value) == 129
+    assert len(app.dataframe[0].value) == 130
     app.multiselect(key="wanted_subjects").set_value(["historia sztuki"]).run()
     assert len(app.dataframe[0].value) == 23
     app.multiselect(key="avoided_subjects").set_value(["historia"]).run()
-    assert len(app.dataframe[0].value) == 9
+    pasujace = app.dataframe[0].value
+    assert len(pasujace) == 15
+    # Sześć grup Witkacego umożliwia wybór historii sztuki bez historii.
+    assert pasujace["Szkoła"].str.contains("Witkiewicza").sum() == 6
+    assert pasujace["Rozszerzenia"].str.contains("Dwa przedmioty", na=False).sum() == 6
     app.button(key="reset_filters").click().run()
     app.multiselect(key="wanted_subjects").set_value(["matematyka", "fizyka"])
     app.multiselect(key="second_languages").set_value(["hiszpański"]).run()
@@ -247,6 +254,75 @@ def test_bezposredni_link_archiwalny_otwiera_wlasciwy_rocznik(monkeypatch):
     assert not app.warning
 
 
+@pytest.mark.parametrize(
+    ("rok", "kryteria"),
+    [
+        (2026, {"rozszerzenia": ["mat"], "bez_rozszerzen": ["fiz"], "ranking_do": 50}),
+        (
+            2026,
+            {
+                "typ_szkoly": "liceum",
+                "dzielnica": "Srodmiescie",
+                "minimum_od": 152.85,
+                "minimum_do": 170,
+                "drugi_jezyk": "hiszpański",
+                "poziom_drugiego": "od podstaw",
+            },
+        ),
+        (2025, {"rozszerzenia": ["wos"], "ranking_do": 63, "minimum_do": 170}),
+        (2025, {"szkola": "vulcan:173"}),
+    ],
+)
+def test_link_mcp_odtwarza_wszystkie_klasy_i_pozwala_resetowac(
+    rok, kryteria, monkeypatch
+):
+    """Liczy się tożsamość wierszy, nie tylko rozmiar strony wysłanej do czatu."""
+    from scripts.asystent.oferta import Filtry, filtruj
+    from scripts.asystent.serwer import wyszukaj_klasy
+
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    filtry = Filtry(**kryteria)
+    wynik = wyszukaj_klasy(rok=rok, filtry=filtry, limit=1)
+    oczekiwane = filtruj(rok, filtry)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update(parse_qs(urlsplit(wynik["mapa"]).query))
+    for _ in range(2):
+        app.run()
+        assert not app.exception and not app.error
+        assert not app.query_params
+        assert int(app.metric[0].value) == wynik["liczba_szkol"]
+        klasy = app.dataframe[0].value
+        assert Counter(zip(klasy["Szkoła"], klasy["Klasa"])) == Counter(
+            zip(oczekiwane["NazwaSzkoly"], oczekiwane["OddzialNazwa"])
+        )
+    if "bez_rozszerzen" in kryteria:
+        assert any("Grupy z wyborem rozszerzeń · 6" in c.value for c in app.caption)
+    app.button(key="reset_filters").click().run()
+    assert not app.exception and not app.error
+    assert len(app.dataframe[0].value) == {2026: 1018, 2025: 1088}[rok]
+    assert app.selectbox(key="selected_year").value == rok
+
+
+def test_link_mcp_nie_stosuje_czesci_kryteriow_po_bledzie(monkeypatch):
+    """Nieznany filtr nie może po cichu zawęzić lub poszerzyć rekomendacji."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update(
+        {
+            "rok": "2026",
+            "szukaj": "1",
+            "ranking_do": "50",
+            "rozszerzenia": ["matematyka"],
+            "adres": "nie-powtarzaj",
+        }
+    )
+    app.run()
+    _sprawdz_wynik(app, ["161", "1018", "963", "55"])
+    assert any("niedostępne filtry" in w.value for w in app.warning)
+    assert not app.query_params and not app.multiselect(key="wanted_subjects").value
+    assert all("nie-powtarzaj" not in w.value for w in app.warning)
+
+
 def test_polaczenie_ai_dziala_bez_wyboru_i_po_odswiezeniu_mapy(monkeypatch):
     """Publiczny adres nie zależy od hosta mapy ani prywatnych parametrów rodzica."""
     monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
@@ -266,6 +342,8 @@ def test_polaczenie_ai_dziala_bez_wyboru_i_po_odswiezeniu_mapy(monkeypatch):
     assert polecenie.endswith("/pszanser/licea-warszawa/main/docs/polacz-ai.md")
     assert (APLIKACJA.parents[2] / "docs" / "polacz-ai.md").is_file()
     assert any("WOS" in t and "2026" in t and "170 pkt" in t for t in teksty)
+    assert any("matematyką bez fizyki" in t and "TOP 50" in t for t in teksty)
+    assert any("przykładowych 165 pkt" in t and "2026" in t for t in teksty)
     assert all("nie-udostepniaj" not in t and "167" not in t for t in teksty)
 
 
@@ -283,6 +361,9 @@ def test_polaczenie_ai_w_porownaniu_zachowuje_rocznik_i_klasy(monkeypatch):
     assert [blok.value for blok in app.code[:2]] == przed
     proba = next(blok.value for blok in app.code if "WOS-em" in blok.value)
     assert "2025" in proba and "2026" not in proba and ident not in proba
+    assert any(
+        "przykładowych 165 pkt" in t.value and "2025" in t.value for t in app.code
+    )
 
 
 def test_raport_zachowuje_zakres_po_odswiezeniu_mapy(monkeypatch):

@@ -1,6 +1,5 @@
 """Funkcje generujące wykresy dla liceów w Warszawie."""
 
-from itertools import combinations
 from pathlib import Path
 from textwrap import fill
 from typing import Optional
@@ -22,6 +21,7 @@ from config.constants import (
     WARSAW_CENTER_LAT,
     WARSAW_CENTER_LON,
 )
+from scripts.data_processing.profile_klas import pary_rozszerzen
 from scripts.data_processing.wyniki_2026 import ZWYKLA_SKALA
 
 # ---------------------------------------------------------------------------
@@ -106,11 +106,9 @@ def heat_pairs(data: pd.DataFrame, tag: str, top_n_subj: int = 8):
             f"Brak wystarczających danych (mniej niż 2 popularne przedmioty) do wygenerowania heatmapy duetów ({tag})"
         )
         return None
-    mat = pd.DataFrame(0, index=top_subj, columns=top_subj, dtype=int)
-    for subj_a, subj_b in combinations(top_subj, 2):
-        count = ((data[subj_a] == 1) & (data[subj_b] == 1)).sum()
-        mat.loc[subj_a, subj_b] = count
-        mat.loc[subj_b, subj_a] = count
+    mat = pary_rozszerzen(data).loc[top_subj, top_subj]
+    for przedmiot in top_subj:
+        mat.at[przedmiot, przedmiot] = 0
     fig, ax = plt.subplots(figsize=(7, 5))
     im = ax.imshow(mat.values, cmap="Reds")
     ax.set_xticks(range(len(top_subj)))
@@ -447,17 +445,21 @@ def bar_classes_per_district(
     return fig
 
 
-def heatmap_subject_cooccurrence(df_klasy_param: pd.DataFrame, top_n: int = 10):
-    valid_cols = [s for s in SUBJECTS if s in df_klasy_param.columns]
-    if not valid_cols:
-        print("Brak kolumn przedmiotów – pomijam heatmapę współwystępowania.")
-        return None
-    top_subjects = get_top_subjects(df_klasy_param, top_n)
-    df_sub = df_klasy_param[top_subjects]
-    if df_sub.empty:
+def heatmap_subject_cooccurrence(
+    df_klasy_param: pd.DataFrame,
+    top_n: int = 10,
+    *,
+    szukane: list[str] | None = None,
+    unikane: list[str] | None = None,
+):
+    """Pokazuje pary zgodne z kryteriami, a na przekątnej pojedyncze przedmioty."""
+    pary = pary_rozszerzen(df_klasy_param, szukane, unikane)
+    liczby = pd.Series(np.diag(pary), index=pary.index)
+    top_subjects = liczby[liczby.gt(0)].nlargest(top_n).index.tolist()
+    if not top_subjects:
         print("Brak danych do heatmapy współwystępowania.")
         return None
-    matrix = df_sub.T.dot(df_sub).values
+    matrix = pary.loc[top_subjects, top_subjects].values
     fig = plot_heatmap_with_annotations(
         matrix,
         x_labels=top_subjects,

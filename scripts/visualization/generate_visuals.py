@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts.config.constants import ALL_SUBJECTS as SUBJECTS
+from scripts.data_processing.profile_klas import uzupelnij_profile
 from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
 from scripts.data_processing.wyniki_2026 import z_wynikami
 from scripts.visualization.generate_map import wybierz_rocznik_z_historia
@@ -108,6 +109,7 @@ def ensure_subject_columns(df: pd.DataFrame):
 def add_profile_column(df: pd.DataFrame):
     """Odtwarza profil PZO również dla starszej wersji arkusza klas."""
     uzupelnij_rozszerzenia(df)
+    uzupelnij_profile(df)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

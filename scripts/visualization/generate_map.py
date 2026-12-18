@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts.config.constants import ALL_SUBJECTS
+from scripts.data_processing.profile_klas import dopasuj_warianty, uzupelnij_profile
 from scripts.data_processing.rozszerzenia import uzupelnij_rozszerzenia
 from scripts.data_processing.wyniki_2026 import (
     DATA_WYNIKOW,
@@ -318,7 +319,9 @@ def threshold_certainty_display(value: Any) -> str:
 
 def profile_or_job_display(row: pd.Series) -> str:
     """Łączy profil ogólny i zawód w jedną kolumnę tabeli oferty."""
-    profile = display_cell(row.get("PrzedmiotyRozszerzone"), "")
+    profile = display_cell(row.get("ProfilDoWyswietlenia"), "") or display_cell(
+        row.get("PrzedmiotyRozszerzone"), ""
+    )
     job = display_cell(row.get("Zawod"), "")
     if profile and job:
         return f"{profile} | zawód: {job}"
@@ -613,6 +616,7 @@ def load_classes_data(excel_path: Path, year: int | None = None) -> pd.DataFrame
         if "TypOddzialu" not in df.columns and "OddzialNazwa" in df.columns:
             df["TypOddzialu"] = df["OddzialNazwa"].apply(extract_class_type)
         uzupelnij_rozszerzenia(df)
+        uzupelnij_profile(df)
         return df
     except Exception as e:
         print(f"Błąd podczas wczytywania arkusza 'klasy': {e}")
@@ -730,23 +734,23 @@ def apply_filters_to_classes(
     """
     df_filtered = df_classes_raw.copy()
 
-    if wanted_subjects:
-        for subject in wanted_subjects:
-            if subject in df_filtered.columns:
-                df_filtered = df_filtered[df_filtered[subject] == 1]
-            else:
-                report_warning_callback(
-                    f"Kolumna wymaganego przedmiotu '{subject}' nie znaleziona w danych."
-                )
-
-    if avoided_subjects:
-        for subject in avoided_subjects:
-            if subject in df_filtered.columns:
-                df_filtered = df_filtered[df_filtered[subject] != 1]
-            else:
-                report_warning_callback(
-                    f"Kolumna unikanego przedmiotu '{subject}' nie znaleziona w danych."
-                )
+    if wanted_subjects or avoided_subjects:
+        for przedmioty, opis in (
+            (wanted_subjects, "wymaganego"),
+            (avoided_subjects, "unikanego"),
+        ):
+            for subject in przedmioty or []:
+                if subject not in df_filtered:
+                    report_warning_callback(
+                        f"Kolumna {opis} przedmiotu '{subject}' nie znaleziona w danych."
+                    )
+        df_filtered = df_filtered.loc[
+            dopasuj_warianty(
+                df_filtered,
+                [p for p in wanted_subjects or [] if p in df_filtered],
+                [p for p in avoided_subjects or [] if p in df_filtered],
+            )
+        ]
 
     if max_ranking_poz is not None:
         if "RankingPoz" in df_filtered.columns:
