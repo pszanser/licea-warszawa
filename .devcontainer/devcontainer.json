@@ -5,7 +5,7 @@
   "customizations": {
     "codespaces": {
       "openFiles": [
-        "README.md",
+        "readme.md",
         "scripts/visualization/streamlit_mapa_licea.py"
       ]
     },
@@ -17,9 +17,9 @@
       ]
     }
   },
-  "updateContentCommand": "[ -f packages.txt ] && sudo apt update && sudo apt upgrade -y && sudo xargs apt install -y <packages.txt; [ -f requirements.txt ] && pip3 install --user -r requirements.txt; pip3 install --user streamlit; echo '✅ Packages installed and Requirements met'",
+  "updateContentCommand": "python -m pip install --user -r requirements-dev.txt",
   "postAttachCommand": {
-    "server": "streamlit run scripts/visualization/streamlit_mapa_licea.py --server.enableCORS false --server.enableXsrfProtection false"
+    "server": "python -m streamlit run scripts/visualization/streamlit_mapa_licea.py --server.headless=true"
   },
   "portsAttributes": {
     "8501": {
