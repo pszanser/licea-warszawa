@@ -2,14 +2,31 @@
 # Projekt: Wybór szkoły średniej w Warszawie i okolicach
 Ten projekt pomaga rodzicom i uczniom porównywać licea, technika i szkoły branżowe
 w Warszawie i okolicach. Łączy historyczne dane oferty 2025 z systemu Vulcan,
-aktualną oficjalną ofertę 2026/2027 z PZO/Omikron, progi punktowe z poprzednich
+ofertę 2026/2027 z PZO/Omikron z 30 kwietnia 2026 r., progi z poprzednich
 lat, ranking Perspektyw, języki obce, rozszerzenia oraz czasy dojazdu komunikacją
 miejską z Google Maps. Wyniki są dostępne jako aplikacja Streamlit, plik Excel,
 mapa i zestaw wizualizacji.
 
 **Interaktywna mapa** i wizualizacje są dostępne na https://licea-warszawa.streamlit.app/
 
-**Historia zmian**: [zobacz, co nowego w aplikacji](HISTORIA_ZMIAN.md)
+[Historia zmian](HISTORIA_ZMIAN.md) · [Porównanie z wynikami kwalifikacji z 20 lipca 2026](docs/rekrutacja-2026.md)
+
+**Które punkty widzę?** Przy 963 z 1018 grup oferty 2026 znajdziesz
+minimum, medianę i maksimum punktów osób [zakwalifikowanych 20 lipca](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
+Wyniki poprzedzają potwierdzenie woli przyjęcia. Przy 55 grupach nie udało
+się potwierdzić pary. **Wyniki miasta** obejmują wszystkie 966 pozycji,
+w tym trzy grupy spoza dopasowania. [Jak połączyliśmy dane](docs/rekrutacja-2026.md)
+
+**Jak zestawić klasy?** Na mapie wybierz szkołę, zaznacz klasę i kliknij
+**Porównaj tę klasę**. Możesz też zacząć w zakładce **Porównaj** i wyszukać
+do pięciu grup według nazwy szkoły, kodu lub dzielnicy. Po zmianie filtrów
+zaznaczone klasy zostają na liście. Na telefonie przesuwaj tabelę w bok.
+**Tylko różnice** ukrywa wspólne cechy w widoku, a Excel zachowuje pełny zestaw.
+W pierwszym arkuszu zobaczysz klasy obok siebie, w drugim możesz filtrować
+wiersze, a w trzecim sprawdzisz źródła i datę wyników.
+Link w **Udostępnij** zawiera wyłącznie rok i identyfikatory klas.
+
+[Karta klasy 1AH w Lelewelu](docs/obrazy/karta-lelewel.png) · [Porównanie na komputerze](docs/obrazy/porownanie-komputer.png) · [Widok na telefonie](docs/obrazy/porownanie-telefon.png)
 
 Posty na LinkedIn o procesie tworzenia:  
 [1 - Python -> Excel](https://www.linkedin.com/posts/pszanser_sgh-liceum-edukacja-activity-7323984277598040065-8DO0)  
@@ -48,12 +65,13 @@ Zapytaj Devina o to repozytorium:
 ├── data/                 # Katalog na pliki wejściowe
 │   ├── raw/              # Surowe źródła według roku danych
 │   │   ├── 2024/         # Historyczne progi punktowe
-│   │   ├── 2025/         # Ranking, oferta Vulcan i progi dla danych 2025
-│   │   └── 2026/         # Ranking i lokalny snapshot oficjalnej oferty PZO 2026
+│   │   ├── 2025/         # Ranking i progi dla danych 2025
+│   │   └── 2026/         # Ranking, progi lipcowe i lokalna kopia oferty PZO
 │   └── reference/        # Słowniki pomocnicze niezależne od roku danych
 │       └── waw_kod_dzielnica.csv
+├── docs/                 # Metoda łączenia danych i przykładowe widoki aplikacji
 ├── gpts/                 # Pliki związane z GPTs 
-│   └── `dane_kolumny_opis.md`  # Opis arkuszy i kolumn w pliku wynikowych Excel 
+│   └── dane_kolumny_opis.md  # Opis arkuszy i kolumn w pliku wynikowym Excel
 ├── results/              # Katalog na pliki wynikowe
 │   ├── app/              # Stabilny plik danych aplikacji
 │   └── processed/        # Dane pośrednie używane przez pipeline
@@ -65,6 +83,8 @@ Zapytaj Devina o to repozytorium:
 │   │   └── googlemaps_api.py
 │   ├── analysis/             # Skrypty do analizy danych i scoringu
 │   │   ├── __init__.py
+│   │   ├── audyt_progow_2026.py   # Porównanie oferty z wynikami kwalifikacji
+│   │   ├── rekrutacja_2026.html   # Szablon samodzielnego raportu
 │   │   └── score.py
 │   ├── config/               # Pliki konfiguracyjne i stałe
 │   │   ├── __init__.py
@@ -76,17 +96,24 @@ Zapytaj Devina o to repozytorium:
 │   │   ├── get_data_vulcan_async.py
 │   │   ├── get_data_pzo_omikron.py
 │   │   ├── load_minimum_points.py
+│   │   ├── rozszerzenia.py
+│   │   ├── wyniki_2026.py
 │   │   └── parser_perspektywy.py
 │   ├── tests/                # Starsze testy przy skryptach
 │   └── visualization/        # Skrypty do generowania wizualizacji i map
 │       ├── __init__.py
 │       ├── generate_map.py
 │       ├── generate_visuals.py
+│       ├── lipiec.py
 │       ├── plots.py
+│       ├── porownanie.css
+│       ├── porownanie.py
+│       ├── porownywarka.py
+│       ├── tabele.py
 │       └── streamlit_mapa_licea.py
 ├── tests/                # Główna suita testów pytest
 ├── requirements.txt      # Lista zależności Python
-└── README.md             # Ten plik
+└── readme.md             # Ten plik
 ```
 
 ## Model danych wieloletnich
@@ -112,89 +139,76 @@ Kluczowe kolumny roczne to:
 *   `RankingPoz` / `RankingRok` - najnowszy znany ranking Perspektyw używany przez filtry i wykresy.
 *   `Ranking_historyczny_szkola` - lista znanych pozycji rankingowych szkoły według lat, pokazywana w szczegółach szkoły.
 *   `source_class_id` - trwały identyfikator klasy/oddziału z konkretnego źródła danych.
-*   `ProgUsedLevel` - opis, czy próg w aplikacji jest dokładnym/przybliżonym dopasowaniem klasy 2025, czy fallbackiem szkolnym.
+*   `ProgUsedLevel` opisuje historyczne odniesienie z maja. Pole `ZrodloOceny` w eksporcie dopasowania wskazuje podstawę oceny.
+*   `Minimum2026`, `Mediana2026`, `Maksimum2026`, `Punktacja2026` i `Lp` są dołączane podczas odczytu raportu miasta. Nie ma ich w majowej migawce.
 *   `JezykiPierwszeNorm` / `JezykiDrugieNorm` - znormalizowane języki obce do filtrowania.
 *   `JezykiPierwszePoziomy` / `JezykiDrugiePoziomy` - poziom języka, np. kontynuacja, od podstaw albo dwujęzyczny.
 
 Źródła dla kolejnych lat są opisane w `scripts/config/data_sources.yml`. Obecnie:
 
 *   `2025` używa pełnej oferty Vulcan, rankingu Perspektyw 2025 i faktycznych progów 2025 jako aktywnego źródła. Progi 2024 są zachowane jako historia/fallback.
-*   `2026` używa oficjalnej publicznej oferty PZO/Omikron 2026/2027, rankingu Perspektyw 2026 oraz progów referencyjnych 2025/2024. Progi dla klas 2026 są dopasowywane do historycznych klas 2025, a przy braku mocnego dopasowania aplikacja pokazuje fallback do progu szkoły.
+*   `2026` łączy ofertę PZO/Omikron 2026/2027 z [raportem miasta](data/raw/2026/minimalna_liczba_punktow_zakwalifikowani_2026.xlsx). Aplikacja potrzebuje obu plików do pokazania wyników. Odczyt weryfikuje sumę SHA-256 raportu. Przy braku pliku lub zmianie jego zawartości aplikacja ostrzega i pokazuje historyczne odniesienia z lat 2025/2024. Ranking Perspektyw ma własny rok.
 
-Surowy snapshot PZO (`data/raw/2026/pzo_omikron_2026_2027/`) oraz robocze pliki
-pośrednie są lokalnymi artefaktami odtwarzalnymi z publicznego API i nie są
-przeznaczone do commitowania. Do repozytorium trafia finalny plik aplikacji
-`results/app/licea_warszawa.xlsx`.
+Kopia PZO z 30 kwietnia jest w lokalnym katalogu
+`data/raw/2026/pzo_omikron_2026_2027/`. Oferta Vulcan z 2025 r. znajduje się
+w lokalnym pliku `results/szkoly_vulcan.xlsx`. Kopie te nie są częścią repozytorium.
+Po zakończeniu rekrutacji historyczne API może już nie udostępniać danych.
+Zachowaj kopie przed próbą kolejnego pobrania.
 
-Pipeline można uruchomić dla wszystkich lat albo dla jednego roku:
+## Jak zacząć
+
+Repozytorium zawiera skoroszyt ofert i osobny arkusz wyników. Mapę możesz
+uruchomić bez ponownego pobierania danych. Projekt sprawdzono z Pythonem
+3.11 i 3.13. W katalogu głównym na Windows wykonaj poniższe polecenia.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run scripts/visualization/streamlit_mapa_licea.py --server.address=127.0.0.1
+```
+
+W Codex App na Windows możesz też użyć `scripts\dev\run_full_app.cmd`.
+Do testów zainstaluj `python -m pip install -r requirements-dev.txt`,
+a następnie uruchom `python -m pytest`.
+
+### Analizy na gotowym skoroszycie
+
+```powershell
+python -m scripts.analysis.audyt_progow_2026
+python scripts/visualization/generate_map.py
+python scripts/visualization/generate_visuals.py --year 2026
+```
+
+Pierwsze polecenie porównuje klasy z miejską tabelą zakwalifikowanych.
+Drugie zapisuje mapę HTML dla domyślnego roku aplikacji. Trzecie generuje
+wykresy w `results/`. Bez `--year` wykresy korzystają z tego samego rocznika
+co mapa. Obecnie to oficjalna oferta 2026. Przy porównywaniu roczników
+zachowaj kopie PNG, bo nazwy plików są wspólne.
+
+Przy odczycie starszej migawki aplikacja i wykresy odtwarzają flagi przedmiotów
+z opisów rozszerzeń. W maju kolumna `wos` pomijała pełną nazwę przedmiotu,
+a `historia` obejmowała również samą historię sztuki. W ofercie PZO profil
+do wykresów powstaje z rozszerzeń lub z nazwy zawodu. Plik źródłowy pozostaje
+bez zmian. Eksport z aplikacji zawiera już poprawione pola.
+
+### Przebudowa danych ze źródeł
+
+Pracuj na kopii skoroszytu i lokalnych źródeł. Sprawdź najpierw
+`scripts/config/data_sources.yml` i `scripts/config/config.yml`.
+Brakujące pliki mogą spowodować próbę pobrania danych z sieci.
+Pełna przebudowa zapisuje cały skoroszyt, a wariant z `--year` podmienia
+wybrany rok w istniejącym pliku.
 
 ```powershell
 python scripts/main.py
 python scripts/main.py --year 2026
 ```
 
-## Jak zacząć
-
-1.  Sklonuj repozytorium lub pobierz paczkę .zip.
-2.  Utwórz i aktywuj środowisko wirtualne (zalecane):
-    *   Utwórz środowisko (jeśli jeszcze nie istnieje):
-        ```powershell
-        python -m venv .venv
-        ```
-    *   Aktywuj środowisko:
-        ```powershell
-        .venv\Scripts\activate
-        ```
-    *Po aktywacji, nazwa środowiska `(.venv)` powinna pojawić się na początku wiersza poleceń.*
-3.  Zainstaluj zależności (upewnij się, że masz zainstalowany Python i pip oraz aktywne środowisko wirtualne):
-    ```powershell
-    pip install -r requirements.txt
-    ```
-    Zależności deweloperskie do walidacji lokalnej:
-    ```powershell
-    pip install -r requirements-dev.txt
-    ```
-    *W razie potrzeby zaktualizuj pakiety:*
-    ```powershell
-    pip install --upgrade -r requirements.txt
-    ```
-4.  Skonfiguruj projekt:
-    *   Wypełnij `scripts/config/config.yml` swoimi danymi:
-        *   `adres_domowy`: Twój adres domowy, z którego będą liczone czasy dojazdu.
-        *   Opcjonalnie zmień `departure_hour` i `departure_minute` dla obliczeń czasu dojazdu.
-        *   Ustaw `pobierz_nowe_czasy` na `True`, jeśli chcesz pobrać świeże dane o czasach dojazdu (domyślnie `True`).
-        *   Ustaw `licz_score` na `True`, jeśli chcesz obliczyć złożony wskaźnik dla szkół.
-        *   `filtr_miasto` i `filtr_typ_szkola` pozwalają wstępnie ograniczyć dane już na etapie `main.py`. Pozostaw pustą wartość, aby nie stosować filtrów.
-5.  Umieść wymagane pliki w folderze `data/`.
-6.  Uruchom główny skrypt przetwarzający dane (z katalogu głównego projektu, np. `Licea/`):
-    ```powershell
-    python scripts/main.py
-    ```
-    Główny plik aplikacyjny `results/app/licea_warszawa.xlsx` oraz pliki pośrednie pojawią się w folderze `results/`.
-7.  Aby wygenerować wizualizacje:
-    ```powershell
-    python scripts/visualization/generate_visuals.py
-    ```
-    Wykresy zostaną zapisane w folderze `results/`.
-8.  Aby wygenerować interaktywną mapę:
-    ```powershell
-    python scripts/visualization/generate_map.py
-    ```
-    Mapa `mapa_licea_warszawa.html` zostanie zapisana w folderze `results/`.
-9.  Aby uruchomić interaktywną aplikację Streamlit z zaawansowanymi funkcjami opisanymi w sekcji "Główne funkcjonalności":
-    ```powershell
-    streamlit run scripts/visualization/streamlit_mapa_licea.py
-    ```
-
-    W Codex App w oknie **Run** możesz użyć jednego polecenia:
-    ```powershell
-    scripts\dev\run_full_app.cmd
-    ```
-
 ## Główne funkcjonalności
 
 ### Przetwarzanie danych
-*   **Pobieranie danych:** Automatyczne pobieranie danych o szkołach z systemu Vulcan dla 2025 oraz oficjalnej oferty PZO/Omikron dla 2026
+*   **Źródła ofert** obejmują archiwalne dane Vulcan 2025 i publiczną ofertę PZO/Omikron 2026.
 *   **Parsowanie rankingu Perspektyw:** Ekstrakcja danych z HTML/JS rankingu, z fallbackiem do PDF
 *   **Wczytywanie progów punktowych:** Integracja z historycznymi danymi o progach w różnych formatach Excela
 *   **Oficjalna oferta 2026:** Wczytywanie publicznej oferty PZO/Omikron, w tym adresów, współrzędnych, kontaktów, opisów szkół i klas, języków, rozszerzeń oraz kryteriów punktowanych
@@ -208,31 +222,23 @@ python scripts/main.py --year 2026
 
 ### Interaktywna aplikacja Streamlit
 Zaawansowana aplikacja webowa z:
-*   **Przewodnikiem dla nowych użytkowników:** krótki onboarding w aplikacji dostępny jako zwijany panel pomocy
+*   **Przewodnikiem** otwieranym przy mapie przyciskiem „Jak korzystać z mapy?”
 *   **Rozbudowanym panelem filtrów:** typ szkoły, ranking, nazwy, typy oddziałów, przedmioty rozszerzone, języki obce i progi punktowe
 *   **Przyciskiem resetowania** wszystkich filtrów oraz stanu zakładki "Moje dopasowanie"
-*   **Trzema zakładkami: "Mapa", "Moje dopasowanie" i "Wizualizacje"** dla lepszej organizacji
-*   **Personalizowanym dopasowaniem (FitScore):** ważony scoring szkół po rankingu, marginesie do progu i odległości od punktu startowego (klik na mapie / środek widoku / adres z geokodowania Google). Jeśli dla ważonej składowej brakuje danych, np. rankingu albo progu, składowa liczy się jako `0` i jest pokazana w kolumnie **Braki danych**.
+*   **Czterema zakładkami** „Mapa”, „Porównaj”, „Moje dopasowanie” i „Wizualizacje”.
+*   **Personalizowanym dopasowaniem (FitScore)** według rankingu, różnicy względem minimum oraz odległości w linii prostej. W lipcowych wynikach 805 klas ma porównywalną punktację. Przy dodatniej wadze punktów grupy bez wyniku lub z innymi zasadami trafiają do sekcji „Warto sprawdzić”. Waga równa zero pozwala porównać wszystkie klasy według pozostałych kryteriów. Brak rankingu przy dodatniej wadze oznacza zero punktów w tej składowej.
 *   **Punktem startowym do porównań:** klik na mapie zapamiętuje pinezkę, środek widoku pozwala szybko użyć aktualnego kadru mapy, a adres można zgeokodować przez Google Maps API
 *   **Linkami do rzeczywistego dojazdu:** popupy szkół i wyniki dopasowania mogą otworzyć gotową trasę komunikacją miejską z wybranego punktu startowego
 *   **Szczegółami oferty 2026:** po wyborze szkoły na mapie aplikacja pokazuje pod mapą panel z ofertą 2026, opisem placówki, klasami 2025 z progami oraz szczegółami wybranej klasy
-*   **Metrykami podsumowującymi:** liczba szkół/klas, średni próg
-*   **Eksportem do Excel** przefiltrowanych danych oraz wyników dopasowania
-*   **Expandowaną listą szkół** z kluczowymi statystykami
+*   **Licznikami** szkół i klas. Dla oferty 2026 pokazują też liczbę grup z lipcowym wynikiem i bez niego. W roczniku 2025 rozróżniają próg klasy i minimum szkoły.
+*   **Eksportem do Excela** generowanym po kliknięciu przycisku. Plik dopasowania zawiera wybrany punkt startowy. Sprawdź arkusz parametrów przed udostępnieniem.
+*   **Listą klas i szkół** z rokiem i rodzajem progu pod mapą.
 *   **Interaktywnymi wykresami:** histogram progów, analiza dzielnic, korelacje rankingu, współwystępowanie rozszerzeń, wykresy bąbelkowe
 
 ## Uwagi
 *   **Konfiguracja:** Kluczowe parametry działania znajdują się w `scripts/config/config.yml`
-*   **Google Maps API:** Wymagany klucz API w zmiennej środowiskowej `GOOGLE_MAPS_API_KEY`
-    ```powershell
-    # Windows (na stałe):
-    setx GOOGLE_MAPS_API_KEY twój_klucz_api
-    
-    # Tymczasowo (sesja):
-    set GOOGLE_MAPS_API_KEY=twój_klucz_api
-    ```
-    Bez ustawionej zmiennej czasy dojazdu nie zostaną obliczone, a w aplikacji Streamlit nie będzie dostępne geokodowanie punktu startowego z wpisanego adresu. Klik na mapie, środek widoku i linki do tras w Google Maps działają bez klucza API.
-*   **Odświeżenie danych:** Użyj flagi `pobierz_nowe_czasy` w pliku konfiguracyjnym
+*   **Google Maps API** jest opcjonalne. Klucz w zmiennej środowiskowej `GOOGLE_MAPS_API_KEY` umożliwia wyszukiwanie adresów i pobieranie nowych czasów dojazdu. Odświeżanie czasów z włączonym `pobierz_nowe_czasy` może powodować opłaty. Nie zapisuj klucza ani domowego adresu w repozytorium.
+*   Kliknięcie na mapie, wybór środka widoku i link do trasy w Google Maps działają bez klucza. Dopasowanie uwzględnia odległość w linii prostej. Zapisane historyczne czasy podróży nie opisują trasy z punktu zaznaczonego przez użytkownika.
 
 ## Wykorzystywane biblioteki
 
