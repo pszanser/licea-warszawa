@@ -157,6 +157,19 @@ def test_rocznik_2025_odroznia_starszy_prog_i_rok_rankingu():
         wyszukaj_klasy(rok=2025, filtry=Filtry(poziom_drugiego="od podstaw"))
 
 
+def test_przyklad_z_instrukcji_dla_rodzica_w_archiwum():
+    """Liczby dla 2025 obejmują całą ofertę spełniającą filtr, nie tylko trzy przykłady."""
+    wynik = wyszukaj_klasy(
+        rok=2025, filtry=Filtry(rozszerzenia=["wos"], minimum_do=170), limit=3
+    )
+    assert (wynik["liczba_klas"], wynik["liczba_szkol"]) == (82, 50)
+    wybor = [klasa["id_klasy"] for klasa in wynik["klasy"]]
+    assert len(wybor) == 3
+    assert porownaj_klasy(wybor, rok=2025)["porownanie"].endswith(
+        "?rok=2025&klasa=" + "&klasa=".join(wybor)
+    )
+
+
 def test_uszkodzony_raport_nie_ma_historycznego_zastepstwa(monkeypatch, tmp_path):
     """Weryfikacja wydania działa również po wcześniejszym wypełnieniu pamięci."""
     oferta.oferta(2026)

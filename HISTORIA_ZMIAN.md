@@ -4,6 +4,9 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 
 ## 2026-12-18 - Lipcowe wyniki i porównanie klas
 
+- **Połącz ze swoim AI** na mapie i w porównywarce pokazuje, jak wyszukiwać
+  klasy w ChatGPT lub Claude. Skopiuj adres i pytanie dla wybranego roku.
+  Agentowi na komputerze możesz przekazać jeden link z instrukcją.
 - **Porównaj** do pięciu klas z jednego rocznika. Zobacz obok siebie rozszerzenia,
   języki, miejsca, punktowane przedmioty i dojazd. Udostępnij link lub pobierz
   Excel bez adresu i punktów ucznia.

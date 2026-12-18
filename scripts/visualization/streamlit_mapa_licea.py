@@ -123,6 +123,7 @@ from scripts.visualization.lipiec import (
     przycisk_raportu,
     wyniki_lipcowe,
 )
+from scripts.visualization.polacz_ai import przycisk_polaczenia
 from scripts.visualization.porownanie import (
     identyfikatory_klas,
     klucz_tabeli_klas,
@@ -1495,6 +1496,7 @@ a zaznaczone klasy zostają do czasu wyczyszczenia porównania.
 Przycisk **Udostępnij** tworzy link zawierający tylko rok i wybrane klasy.
 **Zapytaj AI** przygotowuje pytanie z danymi tych klas do wklejenia w Twoim czacie.
 Nie musisz zakładać konta w GitHubie ani podłączać dodatkowych usług.
+Jeśli chcesz, żeby czat sam znalazł klasy, otwórz **Połącz ze swoim AI**.
 
 **5. Zachowaj wyniki**
 
@@ -1550,6 +1552,15 @@ def main():
         <style>
         [data-stale="true"] [data-testid="stDownloadButton"] {
             visibility: hidden;
+        }
+        /* Na telefonie kopiowanie nie może wymagać najechania myszą. */
+        :is(.st-key-pytanie_dla_ai, .st-key-polaczenie_ai) .stCode > div:has([data-testid="stElementToolbarButton"]) {
+            visibility: visible;
+            opacity: 1;
+        }
+        :is(.st-key-pytanie_dla_ai, .st-key-polaczenie_ai) .stCode pre { padding-right: 2.8rem; }
+        :is(.st-key-adres_mcp_chatgpt, .st-key-adres_mcp_claude) .stCode code {
+            word-break: break-all;
         }
         </style>
         """)
@@ -1646,15 +1657,13 @@ def main():
         else:
             st.markdown(f"**Nabór {selected_year}** · {status_label}")
 
-        with st.container(horizontal=True, gap="small"):
+        with st.container(horizontal=True, gap="xsmall"):
             if st.button(
                 "Jak korzystać z mapy?",
                 icon=":material/help_outline:",
                 key="show_guide",
             ):
                 pokaz_przewodnik()
-            if lipiec:
-                przycisk_raportu(miasto)
             with st.popover("O danych", icon=":material/info:"):
                 st.write(f"Rok naboru **{selected_year}**")
                 if lipiec:
@@ -1684,6 +1693,9 @@ def main():
                 st.markdown(f"[Komunikaty systemu rekrutacji]({PZO_URL})")
                 if "_SL" not in latest_excel_file.name:
                     st.caption(f"Plik danych: {latest_excel_file.name}")
+            if lipiec:
+                przycisk_raportu(miasto)
+            przycisk_polaczenia(selected_year)
     available_subjects = get_subjects_from_dataframe(df_classes_raw)
     available_languages = get_language_filter_options_from_dataframe(df_classes_raw)
     available_class_types = (

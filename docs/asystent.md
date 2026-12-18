@@ -1,8 +1,13 @@
 # Jak zapytać o szkoły i klasy
 
+**Masz już wybrane klasy?** Skopiuj pytanie z porównywarki.
+**Chcesz, żeby czat sam je znalazł?** Przejdź do
+[instrukcji połączenia](#połącz-ze-swoim-ai) lub
+[przekaż link agentowi na komputerze](#agent-na-komputerze-np-claude-code).
+
 ## Bez konfiguracji
 
-1. Wybierz rok w aplikacji. W zakładce **Porównaj** dodaj od jednej do pięciu klas.
+1. Wybierz rok w [aplikacji](https://licea-warszawa.streamlit.app/). W zakładce **Porównaj** dodaj od jednej do pięciu klas.
 2. Otwórz **Zapytaj AI**. Sprawdź treść, skopiuj ją ikoną w rogu i wklej do swojego czatu.
 3. Dopisz, na czym Ci zależy, np. „Chcę uczyć się historii i zacząć francuski od podstaw. O co zapytać na dniu otwartym?”
 
@@ -15,32 +20,105 @@ punktacji. Próg zakwalifikowanych nie gwarantuje przyjęcia.
 
 <img src="obrazy/zapytaj-ai-telefon.png" width="300" alt="Porównanie trzech klas na telefonie. W otwartym oknie Zapytaj AI widać pytanie i ikonę kopiowania." />
 
-## Gdy czat obsługuje MCP
+## Połącz ze swoim AI
 
-MCP pozwala asystentowi samodzielnie wyszukać klasy, zanim zdecydujesz, co porównać.
-Po jednorazowym dodaniu adresu serwera w kliencie MCP możesz napisać np.
+Jeśli chcesz, żeby czat sam wyszukiwał klasy, dodaj **Licea Warszawa** jako
+źródło danych. W [aplikacji](https://licea-warszawa.streamlit.app/) otwórz
+**Połącz ze swoim AI** nad mapą lub obok tytułu porównania. Znajdziesz tam
+adres i przykładowe pytanie z wybranym rokiem. Możesz też zacząć tutaj.
 
-> Znajdź w ofercie 2026 klasy z WOS-em, w których lipcowe minimum nie przekroczyło
-> 170 pkt w zwykłej skali. Pokaż trzy przykłady ze Śródmieścia. Porównaj języki
-> i rozszerzenia. Podaj źródło, datę i jeden link do wybranych klas.
+**Adres serwera MCP do skopiowania**
 
-**Stan wdrożenia** — potwierdzone lokalnie. Poniższe adresy lokalne działają na komputerze,
-na którym uruchomiono aplikację. Zdalny czat potrzebuje dostępnego z internetu adresu HTTPS.
-Nie podawaj mu `localhost`, linku do repozytorium ani linku do widoku mapy jako serwera MCP.
-Publiczny adres MCP wymaga osobnego sprawdzenia po wdrożeniu.
+```text
+https://licea-warszawa.streamlit.app/~/+/mcp
+```
 
-Po ogłoszeniu adresu HTTPS dodaj go tylko wtedy, gdy Twoje konto obsługuje
-własne połączenia. Wybierz nazwę „Licea Warszawa” i połączenie bez logowania.
+Skopiuj także znaki `~/+/`. Wklej adres w ustawieniach połączenia. Nie musisz
+logować się do serwera szkół, mieć konta GitHub ani instalować aplikacji.
+Czat sam wybiera jedną z pięciu funkcji odczytujących publiczne dane.
+Nie zna Twoich filtrów, zaznaczeń ani punktu na mapie. Wystarczą kryteria
+takie jak rok, rozszerzenie i dzielnica. Pomiń dane osobowe dziecka.
 
-- W [ChatGPT w przeglądarce](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
-  otwórz **Plugins → + → Add custom MCP server**. Wklej adres w sekcji **Connection**
-  i sprawdź listę funkcji oraz uprawnienia przed zatwierdzeniem.
-- W [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
-  otwórz **Connectors → + Add → Add custom connector**. Podaj pełny adres z końcówką
-  ścieżki. Jako metodę logowania wybierz **No sign-in**.
+### ChatGPT w przeglądarce
 
-Jeśli tych opcji nie ma w Twoim planie albo administrator je wyłączył, możesz
-skorzystać z **Zapytaj AI**. Wklejenie pytania nie dodaje stałego połączenia.
+1. Otwórz [Plugins](https://chatgpt.com/plugins). Wybierz **+ → Add custom MCP server**.
+2. Wpisz nazwę **Licea Warszawa**. W sekcji **Connection → Server URL** wklej adres
+   z ramki powyżej. Wybierz **No authentication** (bez logowania).
+3. Przeczytaj ostrzeżenie. Jeśli ufasz serwerowi, potwierdź i wybierz
+   **Create as a plugin**. Sprawdź listę pięciu funkcji tylko do odczytu.
+4. Otwórz utworzoną wtyczkę i kliknij **+**, żeby ją zainstalować. W nowej rozmowie
+   wpisz **@**, wybierz **Licea Warszawa** i wklej [pytanie próbne](#sprawdź-połączenie).
+
+Nie widzisz opcji dodania serwera? Zależy ona od planu i uprawnień.
+Na koncie Business może to zrobić właściciel lub administrator.
+W aplikacji **ChatGPT na komputerze** sprawdź, czy w nowej rozmowie po wpisaniu
+**@** widzisz dodaną wtyczkę. Jeśli jej nie ma, skorzystaj z przeglądarki
+lub wklej do aplikacji tekst z **Porównaj → Zapytaj AI**.
+[Instrukcja OpenAI](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+i [dostęp do własnych serwerów](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+<img src="obrazy/polacz-ai-komputer.png" width="760" alt="Instrukcja dla ChatGPT w porównywarce. Dla archiwalnego roku 2025 pytanie próbne również dotyczy 2025 r." />
+
+### Claude w przeglądarce i Claude Desktop
+
+1. Otwórz [Connectors](https://claude.ai/customize/connectors). Wybierz
+   **+ Add → Add custom connector**.
+2. Wklej pełny adres z ramki i kliknij **Continue**.
+3. Sprawdź nazwę połączenia. W polu **Sign-in method** wybierz **No sign-in**
+   (bez logowania) i kliknij **Add**.
+4. W nowej rozmowie kliknij **+ → Connectors**, włącz dodane połączenie
+   i wklej [pytanie próbne](#sprawdź-połączenie).
+
+Na tym samym koncie połączenie jest dostępne także w Claude Desktop.
+W planie Free można mieć jedno własne połączenie. Jeśli jest już zajęte,
+możesz skorzystać z **Zapytaj AI** bez usuwania go.
+[Instrukcja Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+<img src="obrazy/polacz-ai-telefon.png" width="300" alt="Instrukcja dla Claude na telefonie. Adres serwera i pytanie o klasy z WOS-em mają osobne przyciski kopiowania." />
+
+### Sprawdź połączenie
+
+W nowej rozmowie z włączonym połączeniem zapytaj o dane, których nie wklejasz do czatu.
+
+> Użyj Licea Warszawa. Ile klas z rozszerzonym WOS-em w 2026 r. miało minimum do
+> 170 pkt w skali 0–200? Podaj liczbę szkół, źródło, datę i link do porównania
+> trzech przykładów.
+
+Sprawdź, czy czat użył funkcji `wyszukaj_klasy` i `porownaj_klasy` oraz czy
+link otwiera trzy klasy z odpowiedniego roku. W próbie z 18 grudnia 2026 r.
+otrzymaliśmy **98 klas w 51 szkołach** dla oferty PZO i wyników zakwalifikowanych
+z [20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
+[Zobacz przykładowe porównanie](https://licea-warszawa.streamlit.app/?rok=2026&klasa=53637&klasa=53638&klasa=54433).
+Po zmianie roku na 2025 wynik to **82 klasy w 50 szkołach** (oferta Vulcan,
+wyniki z lipca 2025 r.). Zakres szkół w obu ofertach się różni. W obu latach
+liczymy minima klas na etapie kwalifikacji, przed potwierdzeniem woli przyjęcia.
+
+Jeśli czat nie może nawiązać połączenia, otwórz
+[mapę](https://licea-warszawa.streamlit.app/), poczekaj na załadowanie danych
+i spróbuj ponownie. Sprawdź końcówkę adresu oraz włączenie połączenia w tej rozmowie.
+
+### Agent na komputerze, np. Claude Code
+
+Jeśli Twój agent potrafi otwierać linki i dodawać połączenia MCP, skopiuj
+całe polecenie. [Instrukcję dla agenta](polacz-ai.md) możesz najpierw przeczytać.
+
+```text
+Pomóż mi połączyć się z Licea Warszawa. Przed zmianą ustawień zapytaj mnie o zgodę. Skorzystaj z instrukcji i sprawdź połączenie.
+https://raw.githubusercontent.com/pszanser/licea-warszawa/main/docs/polacz-ai.md
+```
+
+W **Claude Code** sprawdź najpierw `/mcp`. Jeżeli masz już połączenie przez
+konto Claude, użyj go. Gdy wolisz dodać je ręcznie we wszystkich swoich projektach
+na tym komputerze, uruchom w terminalu poniższe polecenia.
+
+```text
+claude mcp add --transport http --scope user licea-warszawa https://licea-warszawa.streamlit.app/~/+/mcp
+claude mcp get licea-warszawa
+```
+
+Po wyświetleniu `Connected` sprawdź połączenie w nowej rozmowie.
+Ten lokalny wpis można usunąć poleceniem `claude mcp remove --scope user licea-warszawa`.
+[Dokumentacja Claude Code](https://code.claude.com/docs/en/mcp).
 
 ## Jak to działa technicznie
 
@@ -141,9 +219,10 @@ async def sprawdz():
 asyncio.run(sprawdz())
 ```
 
-Przed udostępnieniem adresu rodzicom trzeba sprawdzić, czy hosting przepuszcza
-anonimowe wywołania klienta bez ciasteczek i po uśpieniu aplikacji. Community Cloud
-może pośredniczyć przez [ścieżkę `/~/+/`](https://github.com/streamlit/streamlit/blob/develop/specs/2026-08-28-agent-app-interface/product-spec.md).
-Sam kod HTTP 200 na stronie głównej nie wystarcza. Potrzebne są prawidłowe odpowiedzi
-MCP na inicjalizację, listę narzędzi i wyszukiwanie oraz działający link do porównania.
-Jeżeli hosting wymaga interaktywnego logowania, pozostaje ścieżka **Zapytaj AI**.
+Na Streamlit Community Cloud przed trasą `/mcp` dochodzi prefiks `/~/+`.
+W próbie z 18 grudnia 2026 r. klient bez logowania ani ciasteczek przeglądarki
+odczytał pięć narzędzi, wyszukał klasy i otrzymał linki do porównań obu roczników.
+Sam publiczny adres kończący się na `.app/mcp` przekierował do logowania.
+Sprawdzono także status `Connected` w tymczasowym profilu Claude Code.
+To próba działającego serwera. Dostęp po uśpieniu aplikacji i połączenia
+w konkretnych kontach ChatGPT oraz Claude wymagają osobnego sprawdzenia.

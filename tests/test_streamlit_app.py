@@ -247,6 +247,44 @@ def test_bezposredni_link_archiwalny_otwiera_wlasciwy_rocznik(monkeypatch):
     assert not app.warning
 
 
+def test_polaczenie_ai_dziala_bez_wyboru_i_po_odswiezeniu_mapy(monkeypatch):
+    """Publiczny adres nie zależy od hosta mapy ani prywatnych parametrów rodzica."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update({"adres": "nie-udostepniaj", "punkty": "167"})
+    app.run()
+    assert not app.get("dialog")
+    app.button(key="polacz_ai").click().run()
+    app.run()
+    assert not app.exception and not app.error
+    assert len(app.get("dialog")) == 1
+    assert {"ChatGPT", "Claude", "Agent lokalny"} <= {t.label for t in app.tabs}
+    teksty = [blok.value for blok in app.code]
+    assert teksty.count("https://licea-warszawa.streamlit.app/~/+/mcp") == 2
+    polecenie = next(t for t in teksty if "raw.githubusercontent.com" in t)
+    assert polecenie.count("https://") == 1
+    assert polecenie.endswith("/pszanser/licea-warszawa/main/docs/polacz-ai.md")
+    assert (APLIKACJA.parents[2] / "docs" / "polacz-ai.md").is_file()
+    assert any("WOS" in t and "2026" in t and "170 pkt" in t for t in teksty)
+    assert all("nie-udostepniaj" not in t and "167" not in t for t in teksty)
+
+
+def test_polaczenie_ai_w_porownaniu_zachowuje_rocznik_i_klasy(monkeypatch):
+    """Próba z archiwum nie przenosi zaznaczenia ani aktualnego roku do czatu."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    ident = "va213b4daad41799c"
+    app.query_params.update({"rok": "2025", "klasa": [ident]})
+    app.run()
+    przed = [blok.value for blok in app.code]
+    app.button(key="polacz_ai").click().run()
+    assert not app.exception and not app.error
+    assert app.multiselect(key="wybor_klas_2025").value == [ident]
+    assert [blok.value for blok in app.code[:2]] == przed
+    proba = next(blok.value for blok in app.code if "WOS-em" in blok.value)
+    assert "2025" in proba and "2026" not in proba and ident not in proba
+
+
 def test_raport_zachowuje_zakres_po_odswiezeniu_mapy(monkeypatch):
     """Zdarzenie z mapy tuż po starcie nie powinno zamknąć okna wyników."""
     monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
