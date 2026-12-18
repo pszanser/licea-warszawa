@@ -16,6 +16,8 @@ from scripts.visualization.generate_map import split_semicolon_values
 Grupowanie = Literal[
     "szkola",
     "dzielnica",
+    "miejscowosc",
+    "typ_oddzialu",
     "rozszerzenia",
     "zestaw_rozszerzen",
     "rozszerzenie",
@@ -76,8 +78,13 @@ def _etykiety(k: pd.Series, pole: Grupowanie, filtry: Filtry) -> list[str]:
     """Grupuje po ID szkoły, a język policzy raz nawet przy kilku poziomach."""
     if pole == "szkola":
         return [k["source_school_id"]]
-    if pole == "dzielnica":
-        return [k["Dzielnica"]] if pd.notna(k["Dzielnica"]) else []
+    if pole in {"dzielnica", "miejscowosc", "typ_oddzialu"}:
+        kolumna = {
+            "dzielnica": "Dzielnica",
+            "miejscowosc": "MiejscowoscSzkoly",
+            "typ_oddzialu": "TypOddzialu",
+        }[pole]
+        return [k[kolumna]] if pd.notna(k[kolumna]) else []
     if pole in {"model_wyboru", "kompletnosc_danych"}:
         return [str(opis_profilu(k)[pole])]
     if pole == "przedzial_rankingowy":
@@ -158,6 +165,25 @@ def grupy(
             "Sama lista przedmiotów nie przesądza, czy są obowiązkowe."
         )
     return wynik
+
+
+def remis_na_granicy(klasy: pd.DataFrame, pomin: int, limit: int) -> dict[str, object]:
+    """Sygnalizuje równą odległość od minimum po obu stronach końca strony."""
+    koniec = pomin + limit
+    odleglosci = klasy["_odleglosc"]
+    if koniec >= len(klasy) or odleglosci.iloc[koniec - 1] != odleglosci.iloc[koniec]:
+        return {"remis_na_granicy": False}
+    odleglosc = odleglosci.iloc[koniec]
+    rowne = odleglosci.eq(odleglosc)
+    return {
+        "remis_na_granicy": True,
+        "remis": {
+            "odleglosc_od_minimum": float(odleglosc),
+            "liczba_grup": int(rowne.sum()),
+            "na_kolejnych_stronach": int(rowne.iloc[koniec:].sum()),
+            "kolejnosc": "Przy tej samej odległości decyduje ranking, potem id_klasy. Podaj też liczbę równie bliskich grup poza stroną.",
+        },
+    }
 
 
 def dopasowanie(klasy: pd.DataFrame, punkty: float, margines: float) -> pd.DataFrame:

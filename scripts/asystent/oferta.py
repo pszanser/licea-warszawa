@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from scripts.asystent.porownanie import ADRES_APLIKACJI, rekordy
-from scripts.asystent.prezentacja import opis_profilu
+from scripts.asystent.prezentacja import objasnienie_punktacji, opis_profilu
 from scripts.config.constants import SKROTY_PRZEDMIOTOW
 from scripts.data_processing.profile_klas import etykieta
 from scripts.data_processing.wyniki_2026 import (
@@ -30,8 +30,10 @@ from scripts.pipeline import (
 from scripts.visualization.generate_map import (
     APP_DATA_FILE,
     apply_filters_to_classes,
+    dzielnice_szkol,
     get_subjects_from_dataframe,
     load_classes_data,
+    miejscowosci_szkol,
 )
 from scripts.visualization.porownanie import (
     identyfikatory_klas,
@@ -56,9 +58,17 @@ class Filtry(BaseModel):
         default=None,
         description="Dla samych liceów podaj liceum. Bez tego filtra uwzględniamy wszystkie typy szkół.",
     )
+    typ_oddzialu: Tekst | None = Field(
+        default=None,
+        description="Np. ogólnodostępny, dwujęzyczny, międzynarodowy, integracyjny, sportowy, mistrzostwa sportowego. Typ oddziału i poziom języka są osobnymi filtrami. Dostępne nazwy zwraca grupuj_po='typ_oddzialu'.",
+    )
+    miejscowosc: Tekst | None = Field(
+        default=None,
+        description="Miejscowość szkoły. W 2026 tylko Warszawa. W 2025 również wybrane inne miejscowości, np. Piaseczno. Nie wpisuj adresu.",
+    )
     dzielnica: Tekst | None = Field(
         default=None,
-        description="Dzielnica szkoły, np. Mokotów. Nie podawaj adresu ucznia.",
+        description="Dzielnica Warszawy, np. Mokotów. W 2025 możesz wybrać 'brak danych'. Dla innych miast użyj miejscowosc.",
     )
     szkola: Tekst | None = Field(
         default=None,
@@ -126,6 +136,45 @@ def _jezyk(nazwa: str | None) -> str | None:
             + ", ".join(sorted(LANGUAGE_DISPLAY_BY_TOKEN.values()))
         )
     return _JEZYKI[klucz]
+
+
+def _typy_oddzialow(klasy: pd.DataFrame, nazwa: str | None) -> list[str] | None:
+    """Rozpoznaje nazwy typów i oznaczenia Vulcan, zachowując obie części integracji."""
+    if not nazwa:
+        return None
+    klucz = _klucz(nazwa)
+    kody = {
+        "ogolnodostepny": "o",
+        "dwujezyczny": "d",
+        "wstepna": "dw",
+        "miedzynarodowy": "m",
+        "sportowy": "s",
+        "mistrzostwa sportowego": "ms",
+        "przygotowania wojskowego": "pw",
+        "mundurowy": "mu",
+    }
+    if klucz == "ib":
+        raise ToolError(
+            "Typ międzynarodowy nie gwarantuje programu IB. Wyszukaj typ "
+            "międzynarodowy i sprawdź opis oraz zasady konkretnej szkoły."
+        )
+    if klucz == "wstepny":
+        klucz = "wstepna"
+    dostepne = sorted(klasy["TypOddzialu"].dropna().unique())
+    wybrane = []
+    for typ in dostepne:
+        zapis = _klucz(typ)
+        if zapis in {klucz, kody.get(klucz)} or (
+            klucz == "integracyjny"
+            and (zapis.startswith("integracyjny ") or zapis in {"i i", "i o"})
+        ):
+            wybrane.append(typ)
+    if not wybrane:
+        raise ToolError(
+            "Nieznany typ oddziału dla tego roku. Dostępne wartości to "
+            + ", ".join(dostepne)
+        )
+    return wybrane
 
 
 def _numer_liceum(tekst: str) -> tuple[str, str] | None:
@@ -213,7 +262,11 @@ def _wczytaj(
     klasy["KluczSzkoly"] = klasy["NazwaSzkoly"].map(_klucz)
     for kolumna in ("RankingPoz", "RankingRok"):
         klasy[kolumna] = klasy[kolumna].astype("Int64")
-    klasy["KluczDzielnicy"] = klasy["Dzielnica"].map(_klucz, na_action="ignore")
+    klasy["KluczDzielnicy"] = dzielnice_szkol(klasy).map(_klucz)
+    klasy["MiejscowoscSzkoly"] = miejscowosci_szkol(klasy)
+    klasy["KluczMiejscowosci"] = klasy["MiejscowoscSzkoly"].map(
+        _klucz, na_action="ignore"
+    )
     # W archiwum sześć szkół ma różne dzielnice w ofertach klas. Wartość
     # szkoły nie może zależeć od pierwszej klasy na stronie wyszukiwania.
     dzielnice = klasy.groupby("source_school_id")["Dzielnica"]
@@ -287,6 +340,38 @@ def filtruj(rok: Rok, filtry: Filtry) -> pd.DataFrame:
     return wyszukiwanie(rok, filtry)[1]
 
 
+def _zakres_oferty(rok: Rok, warunki: Filtry) -> dict[str, object]:
+    """Odróżnia miejscowość spoza zbioru od braku klas pasujących do profilu."""
+    if not warunki.dzielnica and not warunki.miejscowosc:
+        return {}
+    klasy, _ = oferta(rok)
+    zakres = (
+        "Oferta 2026 obejmuje tylko Warszawę. Inne miejscowości można sprawdzić w archiwum 2025 po uzgodnieniu roku."
+        if rok == 2026
+        else "Archiwum 2025 obejmuje Warszawę i wybrane inne miejscowości."
+    )
+    if (
+        warunki.dzielnica
+        and not klasy["KluczDzielnicy"].eq(_klucz(warunki.dzielnica)).any()
+    ):
+        return {
+            "wskazowka": zakres
+            + " Wybierz dzielnicę z listy albo użyj filtra miejscowosc. Nie wnioskuj o braku szkół poza zakresem oferty.",
+            "dostepne_dzielnice": sorted(dzielnice_szkol(klasy).unique()),
+        }
+    if warunki.miejscowosc:
+        miasto = _klucz(warunki.miejscowosc)
+        if not klasy["KluczMiejscowosci"].eq(miasto).any():
+            return {
+                "wskazowka": zakres
+                + " Brak tej miejscowości w danych nie oznacza braku szkół.",
+                "dostepne_miejscowosci": sorted(
+                    klasy["MiejscowoscSzkoly"].dropna().unique()
+                ),
+            }
+    return {}
+
+
 def wskazowki_przy_braku(
     rok: Rok,
     warunki: Filtry,
@@ -296,6 +381,9 @@ def wskazowki_przy_braku(
     """Wyjaśnia pusty zbiór przed podziałem na strony. Nie zastępuje wyników innymi."""
     if not klasy.empty:
         return {}
+    zakres = _zakres_oferty(rok, warunki)
+    if zakres:
+        return zakres
     if set(warunki.rozszerzenia) & set(warunki.bez_rozszerzen):
         return {
             "wskazowka": "Ten sam przedmiot jest wymagany i wykluczony. Ustal, czy ma być rozszerzeniem."
@@ -377,9 +465,12 @@ def wyszukiwanie(rok: Rok, filtry: Filtry | None) -> tuple[Filtry, pd.DataFrame]
         )
     szukane = nazwy_przedmiotow(klasy, filtry.rozszerzenia)
     unikane = nazwy_przedmiotow(klasy, filtry.bez_rozszerzen)
+    typy = _typy_oddzialow(klasy, filtry.typ_oddzialu)
 
     if filtry.typ_szkoly:
         klasy = klasy.loc[klasy["TypSzkoly"].eq(filtry.typ_szkoly)]
+    if filtry.miejscowosc:
+        klasy = klasy.loc[klasy["KluczMiejscowosci"].eq(_klucz(filtry.miejscowosc))]
     if filtry.dzielnica:
         klasy = klasy.loc[klasy["KluczDzielnicy"].eq(_klucz(filtry.dzielnica))]
     if filtry.szkola:
@@ -410,6 +501,7 @@ def wyszukiwanie(rok: Rok, filtry: Filtry | None) -> tuple[Filtry, pd.DataFrame]
         max_ranking_poz=filtry.ranking_do,
         min_class_points=None,
         max_class_points=None,
+        allowed_class_types=typy,
         first_languages=[pierwszy] if pierwszy else None,
         first_language_levels=(
             [filtry.poziom_pierwszego] if filtry.poziom_pierwszego else None
@@ -441,6 +533,6 @@ def lista_klas(klasy: pd.DataFrame, rok: Rok) -> list[dict[str, object]]:
         link_porownania(ADRES_APLIKACJI, rok, [ident]) for ident in dane["id_klasy"]
     ]
     return [
-        {**wpis, **opis_profilu(klasa)}
+        {**wpis, **opis_profilu(klasa), **objasnienie_punktacji(klasa)}
         for wpis, (_, klasa) in zip(rekordy(dane), klasy.iterrows(), strict=True)
     ]

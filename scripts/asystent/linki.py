@@ -6,6 +6,7 @@ import pandas as pd
 
 from scripts.asystent.oferta import Filtry, Rok
 from scripts.asystent.porownanie import ADRES_APLIKACJI
+from scripts.visualization.generate_map import dzielnice_szkol, miejscowosci_szkol
 
 _JEZYKI = {
     "pierwszy_jezyk": ("first_languages", "first_languages"),
@@ -26,8 +27,12 @@ def link_wynikow(rok: Rok, filtry: Filtry, klasy: pd.DataFrame) -> str | None:
             parametry[pole] = nazwy
     if filtry.szkola:
         parametry["szkola"] = sorted(klasy["source_school_id"].unique())
+    if filtry.typ_oddzialu:
+        parametry["typ_oddzialu"] = sorted(klasy["TypOddzialu"].dropna().unique())
+    if filtry.miejscowosc and rok == 2025:
+        parametry["miejscowosc"] = sorted(miejscowosci_szkol(klasy).dropna().unique())
     if filtry.dzielnica:
-        parametry["dzielnica"] = sorted(klasy["Dzielnica"].dropna().unique())
+        parametry["dzielnica"] = sorted(dzielnice_szkol(klasy).unique())
     for pole in ("typ_szkoly", "ranking_do", "minimum_od", "minimum_do", *_JEZYKI):
         wartosc = getattr(filtry, pole)
         if wartosc is not None:
@@ -54,12 +59,21 @@ def ustawienia_z_linku(
         "rozszerzenia": ("wanted_subjects", przedmioty),
         "bez_rozszerzen": ("avoided_subjects", przedmioty),
         "typ_szkoly": ("school_type", ["liceum", "technikum", "branżowa"]),
-        "dzielnica": ("districts", klasy["Dzielnica"].dropna().unique().tolist()),
+        "typ_oddzialu": (
+            "class_types",
+            klasy["TypOddzialu"].dropna().unique().tolist(),
+        ),
+        "dzielnica": ("districts", dzielnice_szkol(klasy).unique().tolist()),
         **{
             pole: (widzet, jezyki.get(klucz, []))
             for pole, (widzet, klucz) in _JEZYKI.items()
         },
     }
+    if rok == 2025:
+        opcje["miejscowosc"] = (
+            "towns",
+            miejscowosci_szkol(klasy).dropna().unique().tolist(),
+        )
     dozwolone = {
         "rok",
         "szukaj",

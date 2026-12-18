@@ -291,6 +291,17 @@ def test_bezposredni_link_archiwalny_otwiera_wlasciwy_rocznik(monkeypatch):
         ),
         (2025, {"rozszerzenia": ["wos"], "ranking_do": 63, "minimum_do": 170}),
         (2025, {"szkola": "vulcan:173"}),
+        (
+            2025,
+            {
+                "miejscowosc": "Piaseczno",
+                "typ_szkoly": "liceum",
+                "rozszerzenia": ["biol", "chem"],
+            },
+        ),
+        (2025, {"dzielnica": "brak danych", "typ_szkoly": "liceum"}),
+        (2025, {"typ_oddzialu": "integracyjny"}),
+        (2026, {"typ_oddzialu": "dwujęzyczny", "rozszerzenia": ["biologia"]}),
     ],
 )
 def test_link_mcp_odtwarza_wszystkie_klasy_i_pozwala_resetowac(
@@ -321,6 +332,38 @@ def test_link_mcp_odtwarza_wszystkie_klasy_i_pozwala_resetowac(
     assert not app.exception and not app.error
     assert len(app.dataframe[0].value) == {2026: 1018, 2025: 1088}[rok]
     assert app.selectbox(key="selected_year").value == rok
+
+
+def test_link_archiwalny_przybliza_mape_i_nie_przenosi_miasta_na_2026(monkeypatch):
+    """Mapa obejmuje szkoły poza Warszawą, a po zmianie roku nie zachowuje filtra."""
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    app = AppTest.from_file(str(APLIKACJA), default_timeout=60)
+    app.query_params.update(
+        {
+            "rok": "2025",
+            "szukaj": "1",
+            "miejscowosc": "Piaseczno",
+            "typ_szkoly": "liceum",
+            "rozszerzenia": ["biologia", "chemia"],
+        }
+    )
+    with patch("streamlit_folium.st_folium", return_value={}) as mapa:
+        app.run()
+        _sprawdz_wynik(app, ["3", "4", "0", "0"])
+        assert app.multiselect(key="towns").value == ["Piaseczno"]
+        assert any("dla części grup" in w.value for w in app.markdown)
+        assert any("Grupy bez informacji o progach — 4" in w.value for w in app.caption)
+        assert ".fitBounds(" in mapa.call_args.args[0].get_root().render()
+        app.selectbox(key="selected_year").set_value(2026).run()
+        assert not app.exception and not app.error
+        assert all(w.key != "towns" for w in app.multiselect)
+        assert any("tylko Warszawę" in w.value for w in app.info)
+        assert set(app.multiselect(key="wanted_subjects").value) == {
+            "biologia",
+            "chemia",
+        }
+        assert len(app.dataframe[0].value) == 144
+        assert ".fitBounds(" not in mapa.call_args.args[0].get_root().render()
 
 
 def test_link_mcp_nie_stosuje_czesci_kryteriow_po_bledzie(monkeypatch):

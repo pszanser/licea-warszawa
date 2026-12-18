@@ -39,7 +39,7 @@ FILTER_HELPS = {
     "ranking_filter": "Filtr używa najnowszego dostępnego rankingu",
     "ranking_top": "Wybierz 'Wszystkie' aby nie ograniczać po rankingu",
     "school_names": "Filtrowanie konkretnych szkół wg ich nazw",
-    "class_types": "np. ogólny [O] lub dwujęzyczny [D]/[DW]",
+    "class_types": "Np. ogólnodostępny [O], dwujęzyczny [D] lub klasa wstępna [DW] w archiwum.",
     "wanted_subjects": "Klasa musi oferować wszystkie wybrane rozszerzenia. WOS to wiedza o społeczeństwie. Historia i historia sztuki są osobnymi przedmiotami.",
     "avoided_subjects": "Pomijamy rozszerzenia obowiązkowe. Gdy opis potwierdza wybór, sprawdzamy, czy można ominąć te przedmioty.",
     "first_languages": "Klasa musi oferować wybrany pierwszy język",
@@ -52,6 +52,7 @@ FILTER_HELPS = {
 
 FILTER_DEFAULTS = {
     "school_type": [],
+    "towns": [],
     "districts": [],
     "school_names": [],
     "class_types": [],
@@ -95,6 +96,8 @@ from visualization.generate_map import (
     load_quality,
     load_school_data,
     load_classes_data,
+    dzielnice_szkol,
+    miejscowosci_szkol,
     get_subjects_from_dataframe,
     get_language_filter_options_from_dataframe,
     apply_filters_to_classes,
@@ -403,6 +406,7 @@ def create_schools_map_streamlit(
     show_heatmap: bool = False,
     start_point: tuple[float, float] | None = None,
     show_details_hint: bool = False,
+    dopasuj_widok: bool = False,
 ):
     """
     Tworzy i zwraca mapę Folium z lokalizacjami szkół, korzystając z add_school_markers_to_map.
@@ -446,6 +450,15 @@ def create_schools_map_streamlit(
             origin_lon=origin_lon,
             show_details_hint=show_details_hint,
         )
+        if dopasuj_widok:
+            punkty = df_schools_to_display[["SzkolaLat", "SzkolaLon"]].dropna()
+            if not punkty.empty:
+                # Domyślny widok Warszawy może nie obejmować żadnej z wybranych szkół.
+                m.fit_bounds(
+                    punkty.agg(["min", "max"]).values.tolist(),
+                    padding=(32, 32),
+                    max_zoom=15,
+                )
 
     if show_heatmap and not df_schools_to_display.empty:
         heat_data = df_schools_to_display[["SzkolaLat", "SzkolaLon"]].values.tolist()
@@ -1650,6 +1663,8 @@ def main():
     quality = load_quality_cached(latest_excel_file, selected_year, data_version)
     meta_row = metadata.iloc[0].to_dict() if not metadata.empty else {}
     status_label = meta_row.get("status_label") or "dane historyczne"
+    if selected_year == 2025:
+        status_label = "Archiwum Vulcan · wyniki z lipca 2025 dostępne dla części grup"
     threshold_label = meta_row.get("threshold_label")
 
     # Dane wczytujemy z cache'em zależnym od czasu modyfikacji pliku.
@@ -1704,6 +1719,15 @@ def main():
             )
         else:
             st.markdown(f"**Nabór {selected_year}** · {status_label}")
+
+        if selected_year == 2026 and (
+            st.session_state.get("towns")
+            or "brak danych" in st.session_state.get("districts", [])
+        ):
+            st.info(
+                "Oferta 2026 obejmuje tylko Warszawę. Filtr miejscowości lub brakującej "
+                "dzielnicy z archiwum 2025 nie obowiązuje w tym roczniku."
+            )
 
         with st.container(horizontal=True, gap="xsmall"):
             if st.button(
@@ -1785,11 +1809,21 @@ def main():
             help=FILTER_HELPS["school_type"],
         )
 
+        miejscowosci = []
+        if selected_year == 2025:
+            miejscowosci = st.multiselect(
+                "Miejscowość szkoły",
+                sorted(miejscowosci_szkol(df_classes_raw).dropna().unique()),
+                key="towns",
+                placeholder="Wszystkie miejscowości",
+                help="Archiwum 2025 obejmuje także wybrane miejscowości poza Warszawą. Oferta 2026 obejmuje Warszawę.",
+            )
         dzielnice = st.multiselect(
             "Dzielnica",
-            sorted(df_classes_raw["Dzielnica"].dropna().unique()),
+            sorted(dzielnice_szkol(df_classes_raw).unique()),
             key="districts",
             placeholder="Wszystkie dzielnice",
+            help="Brak danych oznacza brak przypisanej dzielnicy. Dotyczy też części szkół w Warszawie.",
         )
         st.subheader("Ranking Perspektyw")
         st.caption(
@@ -2047,9 +2081,13 @@ def main():
             df_schools_by_type[id_szkoly].isin(wybrane_id)
         ]
 
+    if miejscowosci:
+        df_classes_by_type = df_classes_by_type.loc[
+            miejscowosci_szkol(df_classes_by_type).isin(miejscowosci)
+        ]
     if dzielnice:
         df_classes_by_type = df_classes_by_type.loc[
-            df_classes_by_type["Dzielnica"].isin(dzielnice)
+            dzielnice_szkol(df_classes_by_type).isin(dzielnice)
         ]
     if od_2025 is not None or do_2025 is not None:
         df_classes_by_type = df_classes_by_type.loc[
@@ -2093,6 +2131,7 @@ def main():
             max_class_points_filter is not None,
             zasady != "Wszystkie",
             bool(selected_school_types),
+            bool(miejscowosci),
             bool(dzielnice),
             od_2025 is not None,
             do_2025 is not None,
@@ -2123,6 +2162,8 @@ def main():
     )
 
     filter_entries = []
+    if miejscowosci:
+        filter_entries.append(("Miejscowość szkoły", ", ".join(miejscowosci)))
     if dzielnice:
         filter_entries.append(("Dzielnica", ", ".join(dzielnice)))
     if od_2025 is not None:
@@ -2251,8 +2292,13 @@ def main():
                 matching_schools,
             )
             st.metric(
-                f"Klasy (z {total_classes})" if any_filters_active else "Klasy",
+                (
+                    f"Grupy (z {total_classes})"
+                    if any_filters_active
+                    else "Grupy rekrutacyjne"
+                ),
                 matching_classes,
+                help="Jeden oddział może mieć kilka grup rekrutacyjnych, np. z różnymi językami.",
             )
             if lipiec:
                 st.metric(
@@ -2281,7 +2327,7 @@ def main():
         if not lipiec:
             bez_progu = matching_classes - len(progi_klas) - tylko_szkola
             if bez_progu:
-                st.caption(f"Klasy bez informacji o progach — {bez_progu}.")
+                st.caption(f"Grupy bez informacji o progach — {bez_progu}.")
     # Po przejściu z przycisku w karcie karta przeglądarki mogła przy kolejnym
     # zdarzeniu odesłać poprzednią zakładkę. Uzgadniamy też domyślny widok.
     tab_map, tab_compare, tab_fit, tab_viz = st.tabs(
@@ -2313,6 +2359,10 @@ def main():
             show_heatmap=show_heatmap,
             start_point=start_point_for_map,
             show_details_hint=enable_pzo_details,
+            dopasuj_widok=selected_year == 2025
+            and bool(
+                miejscowosci or selected_school_names or "brak danych" in dzielnice
+            ),
         )
 
         map_state = st_folium(

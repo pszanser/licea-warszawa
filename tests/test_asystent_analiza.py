@@ -290,6 +290,24 @@ def test_punkty_tuz_przy_granicy_pasma(punkty, margines, pasmo, roznica):
     assert grupa["roznica_minimum"] == roznica
 
 
+def test_remis_na_granicy_strony_uwzglednia_odleglosc_w_obie_strony():
+    """164,85 i 165,15 są równie daleko od 165. Remis nie zmienia paginacji."""
+    kryteria = dict(punkty=165, filtry=MAT_BEZ_FIZ, pasmo="w_marginesie")
+    pierwsza = dopasuj_klasy(**kryteria, limit=3)
+    druga = dopasuj_klasy(**kryteria, limit=3, pomin=pierwsza["next_offset"])
+    assert pierwsza["remis_na_granicy"]
+    assert pierwsza["remis"]["odleglosc_od_minimum"] == 0.15
+    assert pierwsza["remis"]["liczba_grup"] == 4
+    assert pierwsza["remis"]["na_kolejnych_stronach"] == 3
+    assert {k["roznica_minimum"] for k in druga["klasy"]} == {0.15, -0.15}
+    assert not druga["remis_na_granicy"] and "remis" not in druga
+    assert (
+        pierwsza["klasy"] + druga["klasy"]
+        == dopasuj_klasy(**kryteria, limit=6)["klasy"]
+    )
+    assert not dopasuj_klasy(**kryteria, pomin=1000)["remis_na_granicy"]
+
+
 def test_dopasuj_klasy_wynik_bez_danych_prywatnych_i_pusta_strona():
     """Na mapę idą wyłącznie ID. Liczebności i wyłączenia dotyczą pełnego wyniku."""
     wynik = dopasuj_klasy(165, filtry=MAT_BEZ_FIZ)

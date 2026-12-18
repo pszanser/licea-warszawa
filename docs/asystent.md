@@ -14,6 +14,10 @@ Możesz zacząć bez listy szkół i bez punktów. Wystarczy jedno zdanie.
 > Użyj Licea Warszawa. Pomóż mi wybrać liceum na podstawie oferty z 2026 r.
 > Nie wiem, od czego zacząć.
 
+Oferta 2026 obejmuje 18 dzielnic Warszawy. W archiwum 2025 znajdziesz też
+wybrane miejscowości podwarszawskie. Dla szkoły poza Warszawą podaj nazwę
+miejscowości, w której szukasz szkoły. Adres domowy nie jest potrzebny.
+
 Czat może najpierw zapytać o zainteresowania i okolicę. Odpowiadaj własnymi
 słowami. Jeśli wiesz, czego szukasz, przejdź od razu do konkretów.
 
@@ -126,10 +130,10 @@ połączenie, w nowej rozmowie z włączonym Licea Warszawa wklej pytanie z okna
 
 Sprawdź, czy czat skorzystał z połączenia **Licea Warszawa** i czy
 link otwiera trzy klasy z odpowiedniego roku. W próbie z 18 grudnia 2026 r.
-otrzymaliśmy **98 klas w 51 szkołach** dla oferty PZO i wyników zakwalifikowanych
+otrzymaliśmy **98 grup w 51 szkołach** dla oferty PZO i wyników zakwalifikowanych
 z [20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1).
 [Zobacz przykładowe porównanie](https://licea-warszawa.streamlit.app/?rok=2026&klasa=53637&klasa=53638&klasa=54433).
-Po zmianie roku na 2025 wynik to **82 klasy w 50 szkołach** (oferta Vulcan,
+Po zmianie roku na 2025 wynik to **82 grupy w 50 szkołach** (oferta Vulcan,
 wyniki z lipca 2025 r.). Zakres szkół w obu ofertach się różni. W obu latach
 liczymy minima klas na etapie kwalifikacji, przed potwierdzeniem woli przyjęcia.
 
@@ -164,6 +168,9 @@ Sempołowskiej trzeba sprawdzić późniejszy profil. [Jak czytać rozszerzenia]
 W zwykłej skali można porównać 118 grup. **46 grup w 23 szkołach** ma minimum
 od 160 do 170 pkt włącznie. Dla 17 ze 135 grup trzeba osobno sprawdzić zasady
 punktacji. [Zobacz trzy najbliższe przykłady](https://licea-warszawa.streamlit.app/?rok=2026&klasa=54468&klasa=54493&klasa=54400).
+Na trzecim miejscu jest remis. Cztery grupy miały minimum 164,85 lub 165,15 pkt,
+czyli dokładnie 0,15 pkt od podanego wyniku.
+[Porównaj wszystkie cztery](https://licea-warszawa.streamlit.app/?rok=2026&klasa=54400&klasa=53947&klasa=54490&klasa=54268).
 
 W klasie F Dąbrowskiego 165 pkt przy minimum 164,95 pkt daje **+0,05 pkt**.
 Mediana wyniosła 168,55 pkt, więc różnica względem niej to **−3,55 pkt**.
@@ -171,6 +178,27 @@ To porównanie z wynikami
 zakwalifikowanych, przed potwierdzeniem woli przyjęcia. Nie określa szans
 w kolejnym naborze. Samą liczbę dostają czat i serwer. Możesz podać
 zaokrąglony przykład. Link do porównania zawiera tylko rok i identyfikatory klas.
+
+**Jak sprawdzić klasy dwujęzyczne?**
+
+> Pokaż licea z oddziałami dwujęzycznymi, w których angielski jest pierwszym
+> językiem na poziomie dwujęzycznym, a biologia jest rozszerzona. Czy mogę
+> porównać ich progi ze 175 punktami ze zwykłej rekrutacji?
+
+W ofercie 2026 [pasuje sześć grup w czterech liceach](https://licea-warszawa.streamlit.app/?rok=2026&szukaj=1&rozszerzenia=biologia&typ_oddzialu=dwuj%C4%99zyczny&typ_szkoly=liceum&pierwszy_jezyk=angielski&poziom_pierwszego=dwuj%C4%99zyczny).
+Dla każdej trzeba sprawdzić zasady szkoły. Przykładowo 170,19 pkt w klasie 1B
+liceum Schumana i 175 pkt ze zwykłej rekrutacji mogą być liczone inaczej.
+Nie da się na tej podstawie wyliczyć zapasu punktów.
+
+**A jeśli interesuje nas Piaseczno?**
+
+> Czy w Piasecznie są licea z rozszerzoną biologią i chemią? Sprawdź ofertę
+> 2026 i osobno archiwum 2025. Podaj link do mapy.
+
+Z oferty 2026 nie dowiemy się, które szkoły w Piasecznie prowadziły nabór.
+[W archiwum 2025 znajdziesz cztery grupy w trzech liceach](https://licea-warszawa.streamlit.app/?rok=2025&szukaj=1&rozszerzenia=biologia&rozszerzenia=chemia&miejscowosc=Piaseczno&typ_szkoly=liceum).
+Dla żadnej z nich nie mamy progu. Na mapie wybierz rok 2025 i skorzystaj
+z filtra **Miejscowość szkoły**. [Zobacz przykład na ekranie](obrazy/piaseczno-2025.png).
 
 **Gdzie mam największy wybór?**
 

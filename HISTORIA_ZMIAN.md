@@ -18,8 +18,12 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 - Czat może otworzyć na mapie wszystkie pasujące klasy, zestawić profile
   według dzielnicy i porównać przykładowy wynik z progami klas. Osobno
   podajemy liczbę klas z inną punktacją i bez wyniku.
-- Na mapie możesz wybrać dzielnicę, a w archiwum 2025 osobno filtrować
-  minimum klasy i minimum szkoły. Przy pozycji w rankingu sprawdź jego rok.
+- **Szkoły poza Warszawą** znajdziesz w archiwum 2025. Wybierz miejscowość
+  szkoły, a mapa przybliży pasujące szkoły. Oferta 2026 obejmuje Warszawę.
+  W archiwum nadal możesz osobno filtrować minimum klasy i minimum szkoły.
+- Możesz zapytać czat o konkretny typ oddziału, np. dwujęzyczny. Przy porównaniu
+  punktów sprawdzisz, które grupy mają odrębne zasady i czy tuż za końcem
+  listy są kolejne grupy z minimum równie bliskim Twojemu wynikowi.
 - **Porównaj** do pięciu klas z jednego rocznika. Zobacz obok siebie rozszerzenia,
   języki, miejsca, punktowane przedmioty i dojazd. Udostępnij link lub pobierz
   Excel bez adresu i punktów ucznia.

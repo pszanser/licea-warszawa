@@ -6,7 +6,7 @@ import pandas as pd
 
 from scripts.asystent.porownanie import rekordy
 from scripts.data_processing.profile_klas import plan_klasy, przedmioty
-from scripts.data_processing.wyniki_2026 import ZWYKLA_SKALA
+from scripts.data_processing.wyniki_2026 import BRAK_WYNIKU, INNY_TYP, ZWYKLA_SKALA
 from scripts.pipeline import language_options_for_row
 
 Format = Literal["pelny", "compact"]
@@ -64,6 +64,49 @@ def opis_profilu(klasa: pd.Series, *, krotki: bool = False) -> dict[str, object]
     elif len(lista) > 3:
         dane["uwaga"] = "Sprawdź w szkole, które rozszerzenia można łączyć."
     return dane
+
+
+def objasnienie_punktacji(klasa: pd.Series) -> dict[str, str]:
+    """Wyjaśnia pominięcie wyniku bez zakładania sposobu liczenia w danej szkole."""
+    zasady = klasa["Zasady"]
+    if zasady == ZWYKLA_SKALA:
+        return {}
+    if zasady == BRAK_WYNIKU:
+        return {
+            "uwaga_o_punktach": "Brak minimum tej grupy w roku oferty. Nie zastępuj go starszym wynikiem ani minimum szkoły."
+        }
+    typ = klasa["TypOddzialu"]
+    if zasady == INNY_TYP:
+        powod = "Oferta i raport miasta podają różne typy oddziału."
+    elif typ in {"dwujęzyczny", "D"}:
+        powod = "Oddział dwujęzyczny. Sprawdź w zasadach szkoły, jak uwzględnia sprawdzian językowy."
+    elif typ in {"sportowy", "mistrzostwa sportowego", "S", "MS"}:
+        powod = "Sprawdź w zasadach szkoły, jak uwzględnia próby sprawności."
+    else:
+        powod = "Sprawdź zasady rekrutacji dla tego typu oddziału."
+    return {
+        "uwaga_o_punktach": powod
+        + " Nie porównuj wyniku ze skalą 0–200 ani z minimum całej szkoły. Nie potwierdzono zgodności skal."
+    }
+
+
+def _dane_profilu(klasa: pd.Series) -> dict[str, object]:
+    """Zwraca źródło i poziom weryfikacji bez powtarzania listy przedmiotów."""
+    profil = opis_profilu(klasa)
+    pola = ("model_wyboru", "kompletnosc_danych", "zrodlo_profilu", "uwaga")
+    return {p: profil[p] for p in pola if p in profil}
+
+
+def uzupelnij_pelny_format(
+    klasy: pd.DataFrame, wpisy: list[dict[str, object]]
+) -> list[dict[str, object]]:
+    """Zachowuje nagłówki porównywarki i dodaje metadane dostępne przez MCP."""
+    po_id = klasy.set_index("IdPorownania", drop=False)
+    for wpis in wpisy:
+        klasa = po_id.loc[str(wpis["Id porównania"])]
+        wpis.update(_dane_profilu(klasa))
+        wpis.update(objasnienie_punktacji(klasa))
+    return wpisy
 
 
 def _liczba(wartosc: object) -> int | None:
@@ -217,7 +260,10 @@ def porownanie_strukturalne(
             ),
         }
         _wydziel_wynik_odrebny(dane)
-        if not tylko_progi:
+        dane.update(objasnienie_punktacji(klasa))
+        if tylko_progi:
+            dane.update(_dane_profilu(klasa))
+        else:
             jezyki = language_options_for_row(klasa)
             dane.update(opis_profilu(klasa))
             dane.update(

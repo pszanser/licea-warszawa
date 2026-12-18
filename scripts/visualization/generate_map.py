@@ -715,6 +715,20 @@ def prog_filtra_punktow(klasy: pd.DataFrame) -> tuple[str, str]:
     return "Prog_min_szkola", "minimum szkoły"
 
 
+def miejscowosci_szkol(klasy: pd.DataFrame) -> pd.Series:
+    """Odczytuje miejscowość po kodzie pocztowym z adresu szkoły w obu ofertach."""
+    miejscowosci = klasy["AdresSzkoly"].str.extract(
+        r"\b\d{2}-\d{3}\s+([^,]+?)\s*$", expand=False
+    )
+    # Vulcan podaje „Wołomin” oraz „05-200 Wolomin” w adresie tej samej szkoły.
+    return miejscowosci.replace({"Wolomin": "Wołomin"})
+
+
+def dzielnice_szkol(klasy: pd.DataFrame) -> pd.Series:
+    """Umożliwia wybranie także grup bez dzielnicy, tak jak w statystykach MCP."""
+    return klasy["Dzielnica"].fillna("brak danych")
+
+
 def apply_filters_to_classes(
     df_classes_raw: pd.DataFrame,
     wanted_subjects: list[str] | None,
@@ -935,7 +949,8 @@ def add_school_markers_to_map(
                 f"<a href='{commute_url}' target='_blank' rel='noopener noreferrer'>"
                 "🚌 Sprawdź dojazd z Twojego punktu</a><br>"
             )
-        popup_html += f"Dzielnica: {district}<br>"
+        if district:
+            popup_html += f"Dzielnica: {district}<br>"
 
         summary = school_summary_from_filtered.get(szk_id, {})
 
@@ -998,9 +1013,7 @@ def add_school_markers_to_map(
 
         num_matching_classes = class_count_per_school.get(szk_id, 0)
         if num_matching_classes > 0:
-            popup_html += (
-                f"Liczba klas spełniających kryteria: {num_matching_classes}<br>"
-            )
+            popup_html += f"Pasujące grupy rekrutacyjne · {num_matching_classes}<br>"
         if show_details_hint:
             popup_html += "Szczegóły szkoły i klas są pod mapą.<br>"
 
@@ -1035,6 +1048,8 @@ def add_school_markers_to_map(
                     threshold_year = class_detail.get("threshold_year")
                     threshold_prefix = _threshold_year_prefix(threshold_year)
                     line += f" ({threshold_prefix}{formatted_min_pkt})"
+                else:
+                    line += " · brak progu klasy"
                 popup_html += line + "<br>"
 
         school_url = _safe_popup_href(row.get("url"))

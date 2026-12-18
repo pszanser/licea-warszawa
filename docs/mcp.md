@@ -8,6 +8,23 @@ Domyślny rok to 2026. Archiwum jest dostępne przez `rok: 2025`.
 Dla przykładu `pzo:940` identyfikuje szkołę, a `54175` jedną z jej grup.
 Nie wolno przesyłać danych identyfikujących ucznia, adresu domowego ani dokumentów.
 
+## Zasięg i typy oddziałów
+
+- `obszar_oferty` dotyczy jednego rocznika. Oferta 2026 obejmuje 161 szkół
+  w Warszawie. W 2025 r. adresy 228 szkół wskazują 24 miejscowości
+  łącznie z Warszawą. W okolicy mogą działać też szkoły pominięte w archiwum.
+- `filtry.miejscowosc` oznacza miejscowość szkoły odczytaną po kodzie pocztowym.
+  `filtry.dzielnica` dotyczy dzielnicy Warszawy. Nieznana wartość daje wskazówkę
+  i listę dostępnych nazw. Nie zmieniaj samodzielnie obszaru ani roku.
+  W 2025 r. `dzielnica="brak danych"` wybiera także grupy warszawskie bez
+  przypisanej dzielnicy. Dla Piaseczna użyj `miejscowosc="Piaseczno"`.
+- `filtry.typ_oddzialu` pozwala wybrać np. `ogólnodostępny`, `dwujęzyczny`,
+  `międzynarodowy`, `integracyjny`, `sportowy` albo `mistrzostwa sportowego`.
+  Dostępne wartości dla roku uzyskasz przez `grupuj_po="typ_oddzialu"`.
+  W 2025 r. można podać kod z Vulcana, np. `D` lub `O`. Typ integracyjny
+  obejmuje obie części oddziału. Poziom języka i typ oddziału mają niezależne
+  filtry. Sam typ międzynarodowy nie potwierdza programu IB.
+
 ## Pierwsze połączenie
 
 W odpowiedzi na `initialize` serwer przedstawia zakres danych i sposób prowadzenia
@@ -74,6 +91,8 @@ szkół razem z klasami. Do pobrania samych adresów szkół służy `znajdz_szk
   „Witkacy”, „Batory” i „Żmichowska”. Numer i patron muszą się zgadzać.
   Rozszerzenia można podać skrótami, np. `["mat", "fiz"]` dla mat-fizu.
 - `szkoly[].klasy[]` zawiera identyfikator, symbol, profil i minimum grupy.
+  Gdy w grupie pominięto `typ_oddzialu`, odczytaj `domyslny_typ_oddzialu`
+  z głównego obiektu odpowiedzi.
   W trybie `compact` pole `minimum_klasy` zawiera tylko wyniki w skali 0–200.
   Przy `null` sprawdź `punktacja` oraz `typ_oddzialu`. Jeśli są podane
   wyniki wymagające osobnej interpretacji, znajdziesz je w `wynik_odrebny`.
@@ -122,7 +141,10 @@ Starszy próg jest osobnym obiektem `odniesienie_historyczne`
 z rokiem, poziomem (klasa albo szkoła)
 i minimum. W porównaniu `pierwszy_jezyk` i `drugi_jezyk` zawierają listy opcji
 z językiem i poziomem. Domyślne `pelny` zachowuje nagłówki porównywarki
-dla dotychczasowych klientów. Link `porownanie` zachowuje kolejność.
+dla dotychczasowych klientów. Używając tego formatu, sprawdzaj kolumnę
+`Punktacja` przed interpretacją liczb. Oba formaty podają `model_wyboru`,
+`kompletnosc_danych` oraz, jeśli dostępne, `zrodlo_profilu` i `uwaga_o_punktach`.
+Link `porownanie` zachowuje kolejność.
 
 Przy pytaniu o dwa roczniki wyszukaj klasy osobno dla każdego roku. W Witkacym
 oferta 2025 zawiera grupę 1A z minimum 176 pkt. W danych grupy 1A z 2026 r.
@@ -155,6 +177,7 @@ widoczny przy każdym wyborze miar.
 | Wartość `grupuj_po` | Jak liczymy |
 |---|---|
 | `szkola`, `dzielnica` | Po identyfikatorze szkoły lub dzielnicy z oferty klasy. Braki są osobną kategorią. |
+| `miejscowosc`, `typ_oddzialu` | Miejscowość z adresu szkoły albo typ oddziału zapisany w ofercie z wybranego roku. |
 | `rozszerzenia` lub `zestaw_rozszerzen` | Cały zestaw albo opisana pula. Grupa z wyborem występuje raz. |
 | `rozszerzenie` | Każdy przedmiot, który można połączyć z kryteriami wyszukiwania. |
 | `model_wyboru` | Potwierdzony profil stały, wybór ucznia albo zasady nieustalone. |
@@ -218,6 +241,13 @@ z bieżącej strony. W adresie nie ma podanych punktów. Dane opisują
 [kwalifikację z 20 lipca 2026 r.](https://edukacja.um.warszawa.pl/-/minimalna-liczba-punktow-1)
 przed potwierdzeniem woli przyjęcia. Nie są prognozą przyjęcia.
 
+Jeżeli `remis_na_granicy` jest prawdziwe, kolejne grupy są tak samo blisko
+podanego wyniku jak ostatnia grupa na stronie. Obiekt `remis` podaje odległość,
+liczbę wszystkich grup w remisie i liczbę pozostałych na dalszych stronach.
+W przykładzie cztery minima są oddalone o 0,15 pkt od 165. Pierwsza strona
+z limitem 3 pokazuje jedno z nich. Kolejność rozstrzygają ranking i identyfikator
+klasy. Pobierz następne wyniki z `pomin=next_offset`.
+
 ## Sprawdzenie rozmowy po zmianie serwera
 
 Użyj [20 pytań dla nowego rozmówcy](pytania-testowe.md). W każdym nowym czacie
@@ -237,3 +267,13 @@ i ewentualne błędy. Otwórz otrzymane linki. Sprawdź również te przypadki.
 
 Nowe połączenie klienta MCP pozwala sprawdzić dostęp do informacji. Do oceny
 tego, co model zrobi bez podpowiedzi, potrzebna jest też nowa rozmowa.
+
+### Dodatkowe przypadki kontrolne
+
+1. **Piaseczno, licea z biologią i chemią.** Rok 2026 jest poza zasięgiem
+   dla tej miejscowości. W 2025 r. są 4 grupy w 3 szkołach. Każda bez progu.
+   Link z `miejscowosc=Piaseczno` przybliża mapę do tych szkół.
+2. **Licea z biologią i angielskim na poziomie dwujęzycznym.** Ustaw w 2026 r.
+   `typ_oddzialu="dwujęzyczny"`, `pierwszy_jezyk="angielski"` i
+   `poziom_pierwszego="dwujęzyczny"`. Otrzymasz 6 grup w 4 szkołach.
+   `dopasuj_klasy` pomija wszystkie 6 przy zwykłym wyniku 175 pkt.

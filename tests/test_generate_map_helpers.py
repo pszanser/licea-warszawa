@@ -370,6 +370,26 @@ def test_popup_with_origin_retains_address_link():
     assert "maps/dir/?api=1&destination=52.23,21.01" in html
 
 
+def test_popup_bez_dzielnicy_i_progu_klasy():
+    """Archiwalna oferta poza Warszawą zachowuje adres, a braku progu nie pomija."""
+    df = pd.DataFrame(
+        [{**_SCHOOL_ROW, "Dzielnica": None, "AdresSzkoly": "05-500 Piaseczno"}]
+    )
+    m = folium.Map(location=[52.06, 21.02], zoom_start=11)
+    add_school_markers_to_map(
+        folium_map_object=m,
+        df_schools_to_display=df,
+        class_count_per_school={"lo_1": 1},
+        filtered_class_details_per_school={
+            "lo_1": [{"nazwa": "1E", "min_pkt_klasy": None}]
+        },
+        school_summary_from_filtered={},
+    )
+    html = m.get_root().render()
+    assert "Piaseczno" in html and "Dzielnica:" not in html
+    assert "Pasujące grupy rekrutacyjne · 1" in html and "1E · brak progu klasy" in html
+
+
 def test_popup_class_threshold_includes_year():
     df = pd.DataFrame([_SCHOOL_ROW])
     m = folium.Map(location=[52.23, 21.01], zoom_start=11)
