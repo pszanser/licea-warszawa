@@ -491,7 +491,7 @@ def test_polaczenie_ai_dziala_bez_wyboru_i_po_odswiezeniu_mapy(monkeypatch):
     app.run()
     assert not app.exception and not app.error
     assert len(app.get("dialog")) == 1
-    from scripts.asystent.porownanie import WERSJA_MCP
+    from scripts.asystent.katalog import WERSJA_MCP
 
     assert any(e.label == "Kiedy odświeżyć połączenie?" for e in app.expander)
     assert any(f"MCP {WERSJA_MCP} · Liczba narzędzi: 6" in c.value for c in app.caption)

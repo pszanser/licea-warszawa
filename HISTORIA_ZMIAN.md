@@ -9,6 +9,9 @@ Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
   wystarczy ponownie zapytać o ofertę.
 - Skopiuj pytanie kontrolne, żeby czat mógł wykryć brakujące funkcje. Jeśli
   masz już wszystkie narzędzia, odświeżenie pozwoli wczytać nowe opisy z numerem katalogu.
+- Czat może wskazać 2–3 propozycje, gdy wybór jest duży. Narzędzia mają
+  polskie tytuły. Jeśli brakuje dopasowania klas do punktów, najpierw
+  sprawdź, czy czat ma do niego dostęp.
 
 ## 2026-12-18 - Lipcowe wyniki i porównanie klas
 

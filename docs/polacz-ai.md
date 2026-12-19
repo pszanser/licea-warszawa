@@ -45,8 +45,8 @@ Jeśli nie ma obsługi MCP, poleć **Porównaj → Zapytaj AI** w
 
 1. Sprawdź dostępność sześciu funkcji tylko do odczytu. Są to `wyszukaj_klasy`,
    `znajdz_szkoly`, `porownaj_klasy`, `sprawdz_progi`, `analizuj_rekrutacje`
-   i `dopasuj_klasy`. Jeśli widzisz pięć, sprawdź ponownie listę narzędzi
-   po odświeżeniu połączenia. Nie dodawaj drugiej kopii serwera.
+   i `dopasuj_klasy`. Jeśli widzisz mniej, sprawdź dostęp i ustawienia
+   funkcji. Klient może udostępniać tylko część listy. Nie dodawaj drugiej kopii serwera.
 2. Przez dodane połączenie wywołaj `wyszukaj_klasy` z argumentami
    `{"rok":2026,"filtry":{"rozszerzenia":["wos"],"minimum_do":170},"limit":3}`.
    Nie przesyłaj adresów domowych, danych dziecka, plików ani historii rozmowy.
@@ -55,8 +55,9 @@ Jeśli nie ma obsługi MCP, poleć **Porównaj → Zapytaj AI** w
    z `katalog_mcp.narzedzia` i `katalog_mcp.wersja` w odpowiedzi. Pomijaj
    prefiksy klienta. `wersja_serwera` wskazuje wydanie serwera, a nie stan
    połączenia. Jeśli nie widzisz opisów, powiedz, czego nie da się potwierdzić.
-   Przy różnicy sprawdź dostęp do funkcji i zaproponuj odświeżenie zgodnie
-   z instrukcją dla klienta. Po odświeżeniu powtórz próbę.
+   Porównuj tylko wersje katalogu X.Y. Przy potwierdzonej różnicy raz
+   wyjaśnij korzyść i zaproponuj pomoc. Jeśli użytkownik chce odświeżyć
+   połączenie, prowadź go krok po kroku w jego kliencie. Potem powtórz próbę.
 3. Przekaż trzy zwrócone wartości `id_klasy` do `porownaj_klasy` jako listę
    `klasy` z tym samym `rok`. Podaj użytkownikowi łączną liczbę klas i szkół
    z wyszukiwania, źródło, datę i zwrócone linki `mapa` oraz `porownanie`.

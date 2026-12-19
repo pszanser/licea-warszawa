@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 from mcp import Client
 
-from scripts.asystent.porownanie import WERSJA_MCP
+from scripts.asystent.katalog import (
+    TYTULY,
+    WERSJA_KATALOGU,
+    WERSJA_MCP,
+    wersja_katalogu,
+)
 from scripts.asystent.serwer import serwer
 
 WZORZEC = Path(__file__).with_name("metadane_mcp.json")
@@ -23,7 +28,6 @@ async def metadane() -> dict[str, str]:
     """Pobiera rzeczywiste definicje po negocjacji z lokalnym klientem."""
     async with Client(serwer) as klient:
         return {
-            "wersja": klient.server_info.version,
             "instrukcja": skrot(klient.instructions),
             **{
                 t.name: skrot(
@@ -34,11 +38,69 @@ async def metadane() -> dict[str, str]:
         }
 
 
+def dodaj_wzorzec(plik: Path, wersja: str, definicje: dict[str, str]) -> None:
+    """Dopisuje nowy katalog, nigdy nie nadpisuje już zapisanego wydania."""
+    historia = json.loads(plik.read_text("utf-8")) if plik.exists() else {}
+    if wersja in historia:
+        if historia[wersja] != definicje:
+            raise ValueError("Definicje zmienione. Podnieś MINOR lub MAJOR wersji MCP.")
+        return
+    historia[wersja] = definicje
+    plik.write_text(json.dumps(historia, indent=2, sort_keys=True) + "\n", "utf-8")
+
+
 def test_zmiana_definicji_wymaga_przegladu_wersji():
-    """Zmiana widoczna dla czatu wymaga świadomej aktualizacji wzorca."""
-    assert asyncio.run(metadane()) == json.loads(
-        WZORZEC.read_text("utf-8")
+    """Zmiana widoczna dla czatu wymaga nowej wersji katalogu."""
+    historia = json.loads(WZORZEC.read_text("utf-8"))
+    assert asyncio.run(metadane()) == historia.get(
+        WERSJA_KATALOGU
     ), "Sprawdź wersję i potrzebę odświeżenia połączenia. Zobacz docs/asystent.md."
+
+
+def test_poprawka_nie_nadpisze_katalogu(tmp_path: Path) -> None:
+    """PATCH zachowuje definicje, a nowe wydanie zachowuje poprzedni wzorzec."""
+    plik = tmp_path / "wersje.json"
+    stare, nowe = {"opis": "A"}, {"opis": "B"}
+    dodaj_wzorzec(plik, wersja_katalogu("1.0.0"), stare)
+    dodaj_wzorzec(plik, wersja_katalogu("1.0.1"), stare)
+    with pytest.raises(ValueError, match="MINOR"):
+        dodaj_wzorzec(plik, wersja_katalogu("1.0.2"), nowe)
+    dodaj_wzorzec(plik, wersja_katalogu("1.1.0"), nowe)
+    assert json.loads(plik.read_text("utf-8")) == {"1.0": stare, "1.1": nowe}
+
+
+@pytest.mark.parametrize("wersja", ["1.1", "1.0.x", "01.2.3", "1.0.0.0"])
+def test_wymagane_trzy_liczby(wersja: str) -> None:
+    """Nie przyjmujemy skrótów ani niejednoznacznych numerów."""
+    with pytest.raises(ValueError):
+        wersja_katalogu(wersja)
+
+
+def test_katalog_przy_bledzie_bez_danych_rodziny() -> None:
+    """Także stary klient może sprawdzić dostęp przy błędzie schematu."""
+
+    async def sprawdz() -> None:
+        async with Client(serwer) as klient:
+            assert "Porównaj [Katalog] z katalog_mcp.wersja" in klient.instructions
+            assert "pokaż 2–3" in klient.instructions
+            for nazwa, argumenty in [
+                ("prywatne", {}),
+                ("wyszukaj_klasy", {"prywatne": "prywatne"}),
+                ("wyszukaj_klasy", {"filtry": {"prywatne": "prywatne"}}),
+                ("sprawdz_progi", {"klasy": ["999999"]}),
+                ("wyszukaj_klasy", {"rok": 2027}),
+            ]:
+                wynik = await klient.call_tool(nazwa, argumenty)
+                assert wynik.is_error
+                tekst = wynik.content[0].text
+                assert "prywatne" not in tekst
+                dane = json.loads(tekst)
+                assert dane == wynik.structured_content
+                assert dane["blad"] and dane["wersja_serwera"] == WERSJA_MCP
+                assert dane["katalog_mcp"]["wersja"] == WERSJA_KATALOGU
+                assert set(dane["katalog_mcp"]["narzedzia"]) == set(TYTULY)
+
+    asyncio.run(sprawdz())
 
 
 @pytest.mark.parametrize("rok", [2025, 2026])
@@ -52,6 +114,7 @@ def test_wersja_w_obu_kanalach_mcp(rok: int) -> None:
             wybor = [lista.structured_content["klasy"][0]["id_klasy"]]
             narzedzia = (await klient.list_tools()).tools
             for t in narzedzia:
+                assert t.title == t.annotations.title == TYTULY[t.name]
                 pola = t.input_schema["properties"]
                 parametry = {"rok": rok}
                 if "klasy" in pola:
@@ -78,6 +141,4 @@ def test_wersja_w_obu_kanalach_mcp(rok: int) -> None:
 
 
 if __name__ == "__main__":
-    WZORZEC.write_text(
-        json.dumps(asyncio.run(metadane()), indent=2, sort_keys=True) + "\n", "utf-8"
-    )
+    dodaj_wzorzec(WZORZEC, WERSJA_KATALOGU, asyncio.run(metadane()))

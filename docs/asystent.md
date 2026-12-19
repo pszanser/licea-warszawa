@@ -149,10 +149,13 @@ i skopiuj pytanie dla wybranego roku. Możesz też zapytać wprost.
 
 > Użyj wyszukaj_klasy z limitem 1. Porównaj katalog_mcp z nazwami narzędzi
 > Licea Warszawa i wersją katalogu w ich opisach w tym czacie. Jeśli czegoś
-> brakuje, podpowiedz, jak odświeżyć połączenie. Powiedz, czego nie możesz sprawdzić.
+> brakuje, pomóż sprawdzić dostęp. Gdy potwierdzisz starszą wersję katalogu,
+> poprowadź mnie krok po kroku. Powiedz, czego nie możesz sprawdzić.
 
-Jeśli czat widzi tylko pięć funkcji, może brakować dopasowania klas do punktów
-(`dopasuj_klasy`). Sprawdź najpierw, czy czat ma dostęp do wszystkich funkcji.
+Jeśli czat nie potrafi dopasować klas do punktów, sprawdź najpierw, czy
+funkcja **Dopasowanie klas do liczby punktów** jest włączona. Jeżeli jest
+dostępna i działa, nie musisz nic zmieniać. Gdy czat potwierdzi, że ma
+starszą listę funkcji, odśwież ją w swojej aplikacji.
 
 - **ChatGPT** — w [Plugins](https://chatgpt.com/plugins) wybierz Licea Warszawa
   → **Refresh**, a następnie powtórz próbę w nowej rozmowie.
@@ -314,8 +317,9 @@ sterujące widżetami pozostaje wyłączone. Własne narzędzia działają nieza
 
 ### Jak wydawać kolejne wersje MCP
 
-Numer `WERSJA_MCP` trafia do `initialize.serverInfo.version` i pola
-`wersja_serwera` udanych odpowiedzi. Daty danych pozostają w `oferta`
+Numer `WERSJA_MCP` z `scripts/asystent/katalog.py` trafia do `serverInfo.version`
+w wyniku `initialize` i do pola `wersja_serwera` w odpowiedziach, także przy
+obsłużonych błędach parametrów. Daty danych pozostają w `oferta`
 i `raport_miasta`. Zmiana samych danych nie wymaga zmiany wersji serwera.
 
 - PATCH (1.0.1) obejmuje poprawkę implementacji bez zmiany definicji.
@@ -333,7 +337,10 @@ Test w `tests/test_wersja_mcp.py` porównuje skróty instrukcji i definicji
 z `tools/list` (w tym schematów i adnotacji), po jednym na narzędzie.
 Po przejrzeniu zmian i dobraniu wersji uruchom `python -m tests.test_wersja_mcp`
 z katalogu repozytorium i dołącz zaktualizowany `tests/metadane_mcp.json`.
-W historii zmian podaj, czy warto odświeżyć połączenie.
+Generator dopisuje wzorzec pod kluczem X.Y i odmawia nadpisania istniejących
+definicji. Przy zmianie katalogu zwiększ MINOR lub MAJOR. Przy samej zmianie
+PATCH wzorzec pozostaje bez zmian. W historii zmian podaj, czy warto
+odświeżyć połączenie.
 
 ## Uruchomienie lokalne i weryfikacja
 

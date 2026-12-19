@@ -1,9 +1,8 @@
 """Instrukcje podłączenia własnego czatu do publicznej oferty szkół."""
 
-import asyncio
-
 import streamlit as st
 
+from scripts.asystent.katalog import TYTULY, WERSJA_MCP
 from scripts.asystent.porownanie import ADRES_APLIKACJI
 
 # Publiczny adres Community Cloud jest inny niż lokalna trasa /mcp.
@@ -91,30 +90,27 @@ def _pokaz_instrukcje(rok: int) -> None:
             "Nie musisz jeszcze znać liczby punktów."
         )
         with st.expander("Kiedy odświeżyć połączenie?"):
-            from scripts.asystent.serwer import serwer
-
-            liczba = len(asyncio.run(serwer.list_tools()))
             st.write(
                 "Po aktualizacji danych wystarczy poprosić czat, żeby ponownie sprawdził ofertę. "
-                "Jeśli brakuje nowej funkcji, np. dopasowania klas do punktów, sprawdź połączenie."
+                "Jeśli brakuje dopasowania klas do punktów, wklej do czatu poniższe pytanie."
             )
             st.markdown(
                 "- **ChatGPT** · Otwórz [Plugins](https://chatgpt.com/plugins) → "
                 "Licea Warszawa → **Refresh** i zacznij nową rozmowę.\n"
                 "- **Claude** · W [Connectors](https://claude.ai/customize/connectors) "
-                "sprawdź, czy Licea Warszawa jest włączone. Jeśli nadal brakuje funkcji, "
+                "sprawdź, czy połączenie i potrzebna funkcja są włączone. W razie potrzeby "
                 "połącz się ponownie."
             )
             st.code(
-                f"Użyj wyszukaj_klasy dla roku {rok} z limitem 1. Porównaj katalog_mcp "
+                f"Sprawdź moje połączenie z Licea Warszawa. Użyj wyszukaj_klasy dla roku {rok} z limitem 1. Porównaj katalog_mcp "
                 "z narzędziami Licea Warszawa dostępnymi w tym czacie i wersją w ich opisach. "
-                "Jeśli czegoś brakuje, powiedz mi, jak odświeżyć połączenie. "
-                "Jeśli nie widzisz listy lub wersji, napisz, czego nie możesz sprawdzić.",
+                "Jeśli brakuje funkcji, pomóż mi sprawdzić, czy jest włączona. "
+                "Jeśli potwierdzisz starszą wersję katalogu, poprowadź mnie krok po kroku. Nie zgaduj, gdy nie widzisz listy lub wersji.",
                 language=None,
                 wrap_lines=True,
             )
             st.caption(
-                f"Wersja serwera MCP {serwer.version} · Liczba narzędzi: {liczba}"
+                f"Wersja serwera MCP {WERSJA_MCP} · Liczba narzędzi: {len(TYTULY)}"
             )
         with st.expander("Jak zawęzić wybór w tej samej rozmowie?"):
             st.write("Dopisz swoje wymagania. Możesz zmienić te przykłady.")

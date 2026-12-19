@@ -8,6 +8,33 @@ Domyślny rok to 2026. Archiwum jest dostępne przez `rok: 2025`.
 Dla przykładu `pzo:940` identyfikuje szkołę, a `54175` jedną z jej grup.
 Nie wolno przesyłać danych identyfikujących ucznia, adresu domowego ani dokumentów.
 
+## Wersja i dostępność narzędzi
+
+Odczytaj `serverInfo.version` w wyniku `initialize`. W `tools/list` każda
+funkcja ma polski tytuł oraz oznaczenie `[Katalog X.Y]` na początku opisu.
+W odpowiedziach narzędzi, także przy błędnych argumentach obsłużonych przez
+serwer, znajdziesz te same dane w tekście JSON i w `structuredContent`.
+
+| Pole | Znaczenie |
+|---|---|
+| `wersja_serwera` | Wydanie X.Y.Z, niezależne od dat oferty i wyników |
+| `katalog_mcp.wersja` | X.Y, porównuj tylko ze znacznikiem z opisu |
+| `katalog_mcp.narzedzia` | Nazwy funkcji dostępnych na serwerze |
+| `katalog_mcp.kontrola` | Gdzie sprawdzić dostęp w kliencie |
+| `katalog_mcp.dopasuj_klasy` | Zastosowanie funkcji brakującej w starszej integracji |
+| `blad` | Wyjaśnienie obsłużonego błędu przy `isError: true` |
+
+Najpierw odpowiedz na pytanie rodzica. Jeśli wersje katalogu rzeczywiście
+się różnią, raz wyjaśnij, co da odświeżenie. Przy brakującej funkcji pomiń
+prefiksy nazw dodane przez klienta i sprawdź, czy funkcja jest włączona.
+Nie zakładaj, że widzisz cały zestaw. Brak znacznika, pojedynczy błąd
+walidacji albo różnica w numerze poprawki Z nie dowodzą, że trzeba odświeżać
+połączenie. Błąd transportu lub odrzucenie zapytania przez klienta przed
+wysłaniem do serwera może nie zawierać tych pól.
+
+[Instrukcja dla rodzica](asystent.md#kiedy-odświeżyć-połączenie) ·
+[Wydawanie kolejnych wersji](asystent.md#jak-wydawać-kolejne-wersje-mcp)
+
 ## Zasięg i typy oddziałów
 
 - `obszar_oferty` dotyczy jednego rocznika. Oferta 2026 obejmuje 161 szkół

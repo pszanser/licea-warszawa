@@ -1,10 +1,11 @@
 {
-  "analizuj_rekrutacje": "6bb916ba755fd40ece877a9143c855305d431a3361b0f8e9f0c9b1b8a0c5859e",
-  "dopasuj_klasy": "5ba084e115537ba76c10444fb44f138a6db5839da23dd24f595003fb37d9590f",
-  "instrukcja": "35cd07b55782c09ff0143f8b303a7320e24ae094ea4cc1ef8875c83a98c974dd",
-  "porownaj_klasy": "90437bb15759c33c07facfa8791f48aab63671e1886098b4e9c665d6de4757ec",
-  "sprawdz_progi": "5c459ac10a0d9dba0899cd2dcad5d245eb3f06274d7d8e80815c8392452be51a",
-  "wersja": "1.0.0",
-  "wyszukaj_klasy": "b67a1f682e496afc348d9e2a53e3c96fd60c1af586e2064260784d58770e1196",
-  "znajdz_szkoly": "63c657330550df7e27ddcafe87da745dd6b8d1fa007879c581c027a3f8fb9c2d"
+  "1.0": {
+    "analizuj_rekrutacje": "7ad7d66b821f36abcf0b3721c09498f0704ff3cb83278af4c66278b1dda84975",
+    "dopasuj_klasy": "5c9dd3e5a3d4eebfa4cd3bea96d6faeb971749c6ba8b11196de760755c358780",
+    "instrukcja": "cbe702118170d33005b1e18501886d07b82acbf3594a9c5f18f45d7805dc0126",
+    "porownaj_klasy": "7662dd939d606a46e3619195dd4ba079e3070249a734004df2c43a3fd2149957",
+    "sprawdz_progi": "4ab666b7ebd44beddffdbbab3c042ba5d50c4eb83dce6b3183e7b2e043eca44e",
+    "wyszukaj_klasy": "5417b1dee4c27547f83e47bf6b1b601fc72f7fe7f1fc7a98a3807d7e69f714fe",
+    "znajdz_szkoly": "f43d16419149055f8fa984ad5d91a577441aa576b66a0903d7781ef39ec059b0"
+  }
 }

@@ -4,11 +4,11 @@ import json
 
 import pandas as pd
 
+from scripts.asystent.katalog import WERSJA_MCP
 from scripts.data_processing.wyniki_2026 import DATA_WYNIKOW, ZRODLO_WYNIKOW
 from scripts.pipeline import source_config
 from scripts.visualization.porownanie import link_porownania
 
-WERSJA_MCP = "1.0.0"
 ADRES_APLIKACJI = "https://licea-warszawa.streamlit.app/"
 ZASADY = (
     "Minimum zakwalifikowanych dotyczy etapu przed potwierdzeniem woli przyjęcia. "

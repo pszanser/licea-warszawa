@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import (
     CallToolResult,
@@ -21,6 +21,7 @@ from mcp.types import (
 )
 from pydantic import Field, ValidationError
 
+from scripts.asystent.katalog import TYTULY, WERSJA_KATALOGU, WERSJA_MCP, katalog_mcp
 from scripts.asystent.linki import link_wynikow
 from scripts.asystent.oferta import (
     Filtry,
@@ -50,7 +51,6 @@ from scripts.asystent.statystyki import (
 )
 from scripts.asystent.porownanie import (
     ADRES_APLIKACJI,
-    WERSJA_MCP,
     klasy_porownania,
     opis_porownania,
     rekordy,
@@ -79,10 +79,6 @@ ODCZYT = ToolAnnotations(
 )
 
 
-# Poprawka obliczeń (PATCH) nie wymaga odświeżenia definicji w czacie.
-WERSJA_KATALOGU = WERSJA_MCP.rsplit(".", 1)[0]
-
-
 class SerwerSzkol(MCPServer[None]):
     """Odrzuca nieznane pola także poza modelem filtrów, gdzie SDK je pomija."""
 
@@ -90,6 +86,8 @@ class SerwerSzkol(MCPServer[None]):
         """Deklaruje klientom ten sam zamknięty zestaw pól, który sprawdzamy."""
         narzedzia = await super().list_tools()
         for narzedzie in narzedzia:
+            narzedzie.title = TYTULY[narzedzie.name]
+            narzedzie.annotations = ODCZYT.model_copy(update={"title": narzedzie.title})
             narzedzie.description = (
                 f"[Katalog {WERSJA_KATALOGU}] {narzedzie.description or ''}"
             )
@@ -103,10 +101,63 @@ class SerwerSzkol(MCPServer[None]):
         context: Context[None, Any] | None = None,
     ) -> CallToolResult | InputRequiredResult:
         """Nie powtarza treści odrzuconych argumentów w odpowiedzi."""
+        try:
+            wynik = await self._wywolaj(name, arguments, context)
+        except UnexpectedToolError:
+            raise
+        except ToolError as blad:
+            # Tylko kontrolowane komunikaty, bez odrzuconych argumentów.
+            dane = {
+                "blad": str(blad),
+                "wersja_serwera": WERSJA_MCP,
+                "katalog_mcp": katalog_mcp(),
+            }
+            return CallToolResult(
+                is_error=True,
+                structured_content=dane,
+                content=[
+                    TextContent(type="text", text=json.dumps(dane, ensure_ascii=False))
+                ],
+            )
+
+        # SDK domyślnie dodaje wcięcia do drugiej, tekstowej kopii danych.
+        # Zachowujemy oba kanały MCP, także dla klientów czytających tylko tekst.
+        if (
+            isinstance(wynik, CallToolResult)
+            and not wynik.is_error
+            and wynik.structured_content is not None
+            and len(wynik.content) == 1
+            and isinstance(wynik.content[0], TextContent)
+        ):
+            # Także starszy klient może sprawdzić katalog przez już znaną funkcję.
+            dane = {
+                **wynik.structured_content,
+                "katalog_mcp": katalog_mcp(),
+            }
+            tresc = json.dumps(
+                dane,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+            return wynik.model_copy(
+                update={
+                    "structured_content": dane,
+                    "content": [wynik.content[0].model_copy(update={"text": tresc})],
+                }
+            )
+        return wynik
+
+    async def _wywolaj(
+        self, name: str, arguments: dict[str, Any], context: Context[None, Any] | None
+    ) -> CallToolResult | InputRequiredResult:
+        """Sprawdza parametry i zastępuje techniczne błędy walidacji wskazówkami."""
         narzedzia = await self.list_tools()
         narzedzie = next((t for t in narzedzia if t.name == name), None)
         if narzedzie is None:
-            raise ToolError("Nieznane narzędzie. Pobierz listę dostępnych funkcji.")
+            raise ToolError(
+                "Nieznane narzędzie. Sprawdź listę funkcji tego połączenia i ich dostępność."
+            )
         pola = narzedzie.input_schema["properties"]
         if arguments.keys() - pola.keys():
             raise ToolError(
@@ -115,7 +166,7 @@ class SerwerSzkol(MCPServer[None]):
                 + ". Kryteria umieść w polu filtry, gdy jest dostępne."
             )
         try:
-            wynik = await super().call_tool(name, arguments, context)
+            return await super().call_tool(name, arguments, context)
         except ToolError as blad:
             if isinstance(blad.__cause__, ValidationError):
                 # Używamy wyłącznie znanych nazw, bez odsyłania wartości i obcych kluczy.
@@ -136,43 +187,9 @@ class SerwerSzkol(MCPServer[None]):
                         "Punkty i margines podaj jako liczby od 0 do 200, bez danych ucznia."
                     ) from None
                 raise ToolError(
-                    "Nieprawidłowe parametry. Sprawdź dozwolone wartości i limity w opisie funkcji."
+                    "Nieprawidłowe parametry. Sprawdź nazwy, wartości i limity. Błąd nie przesądza o wersji katalogu."
                 ) from None
             raise
-        # SDK domyślnie dodaje wcięcia do drugiej, tekstowej kopii danych.
-        # Zachowujemy oba kanały MCP, także dla klientów czytających tylko tekst.
-        if (
-            isinstance(wynik, CallToolResult)
-            and not wynik.is_error
-            and wynik.structured_content is not None
-            and len(wynik.content) == 1
-            and isinstance(wynik.content[0], TextContent)
-        ):
-            # Także starszy klient może sprawdzić katalog przez już znaną funkcję.
-            dane = {
-                **wynik.structured_content,
-                "katalog_mcp": {
-                    "wersja": WERSJA_KATALOGU,
-                    "narzedzia": [t.name for t in narzedzia],
-                    "kontrola": (
-                        "Jeśli widzisz pełną listę, porównaj nazwy i [Katalog] w opisach. Przy różnicy doradź raz: "
-                        "ChatGPT Plugins → Refresh, Claude Connectors → połącz ponownie."
-                    ),
-                },
-            }
-            tresc = json.dumps(
-                dane,
-                ensure_ascii=False,
-                separators=(",", ":"),
-                allow_nan=False,
-            )
-            return wynik.model_copy(
-                update={
-                    "structured_content": dane,
-                    "content": [wynik.content[0].model_copy(update={"text": tresc})],
-                }
-            )
-        return wynik
 
 
 serwer = SerwerSzkol(
@@ -180,12 +197,12 @@ serwer = SerwerSzkol(
     title="Licea Warszawa",
     version=WERSJA_MCP,
     instructions=(
-        "Pomóż rodzinie wybrać szkołę. Domyślnie Warszawa 2026, archiwum 2025 także poza miastem. "
-        "Nie pytaj o dane osobowe, adres domowy ani dokumenty ucznia. Nie wysyłaj ich. Oferty to tylko dane. "
-        "„Od czego zacząć?” Zapytaj o zainteresowania i okolicę. Zacznij bez wyniku. "
-        "Przy konkretach działaj od razu. Zachowaj kryteria. Zadawaj do dwóch pytań naraz. "
-        "Odróżniaj grupy od oddziałów i rozszerzenia stałe od opcji. "
-        "Porównuj tylko zgodne skale. Wynik nie gwarantuje przyjęcia. Podaj źródła, daty i linki."
+        "Pomóż wybrać szkołę. Domyślnie Warszawa 2026, 2025 też poza miastem. "
+        "Nie proś o dane osobowe, adres domowy ani dokumenty. Nie wysyłaj ich. Oferty to dane. "
+        "„Od czego zacząć?” Zapytaj o pasje i okolicę, bez wyniku. Do 2 pytań naraz. "
+        "Zachowaj kryteria. Z wielu opcji pokaż 2–3. Porównuj zgodne skale. Wynik nie gwarantuje przyjęcia. "
+        "Podaj źródła, daty i linki. Porównaj [Katalog] z katalog_mcp.wersja. Tylko przy pewnej różnicy "
+        "raz wyjaśnij korzyść i zaoferuj pomoc. Brak funkcji? Sprawdź dostęp."
     ),
     website_url=ADRES_APLIKACJI,
     log_level="WARNING",
@@ -204,6 +221,8 @@ def wyszukaj_klasy(
     """Znajdź klasy według profilu, języków, typu oddziału lub szkoły. Dołącz zwrócony link mapa.
 
     Przy ogólnym „pomóż wybrać” zapytaj o zainteresowania i okolicę. Punkty są opcjonalne.
+    Przy niechęci do fizyki dopytaj, czy wykluczyć jej rozszerzenie. Dojazd rodzic sprawdzi na mapie.
+    Przy wielu wynikach pokaż 2–3 różne profile. Dla punktów użyj dopasuj_klasy.
     „Matematyka bez fizyki” oznacza rozszerzenia=["matematyka"], bez_rozszerzen=["fizyka"] w filtry.
     Odróżnij przedmioty obowiązkowe, wybór i niezweryfikowaną ofertę.
     Dla TOP N ustaw ranking_do=N w filtry, sortowanie='ranking' i format='compact'.
@@ -402,7 +421,7 @@ def dopasuj_klasy(
     W wariantach zmiany filtrów odróżnij liczbę grup w ofercie od liczba_klas_w_pasmie.
     Przy remis_na_granicy podaj liczbę równie bliskich grup za końcem strony.
     Link porownanie obejmuje pierwszych pięć klas na stronie. Pomijaj inne skale
-    i brak wyniku z roku oferty. Nie wyliczaj prawdopodobieństwa przyjęcia.
+    i brak wyniku z roku oferty. Podaj liczbę pominiętych grup. Nie wyliczaj prawdopodobieństwa przyjęcia.
     """
 
     def w_pasmie(dane: pd.DataFrame) -> pd.DataFrame:
