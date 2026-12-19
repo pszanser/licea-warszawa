@@ -8,6 +8,7 @@ from scripts.data_processing.wyniki_2026 import DATA_WYNIKOW, ZRODLO_WYNIKOW
 from scripts.pipeline import source_config
 from scripts.visualization.porownanie import link_porownania
 
+WERSJA_MCP = "1.0.0"
 ADRES_APLIKACJI = "https://licea-warszawa.streamlit.app/"
 ZASADY = (
     "Minimum zakwalifikowanych dotyczy etapu przed potwierdzeniem woli przyjęcia. "
@@ -21,6 +22,7 @@ def zrodla(rok: int) -> dict[str, object]:
     lata = source_config()["years"]
     konfiguracja = lata[rok]
     return {
+        "wersja_serwera": WERSJA_MCP,
         "rok_oferty": rok,
         "oferta": "PZO z 30.04.2026" if rok == 2026 else "Vulcan 2025",
         "obszar_oferty": (

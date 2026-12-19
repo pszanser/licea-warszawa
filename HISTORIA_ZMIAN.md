@@ -2,6 +2,14 @@
 
 Krótka historia zmian w aplikacji. Najnowsze wpisy są na górze.
 
+## 2026-12-19 - Aktualizacje połączenia z AI
+
+- W oknie **Połącz ze swoim AI** sprawdzisz wersję serwera, liczbę narzędzi
+  i sposób odświeżenia połączenia w ChatGPT i Claude. Po zmianie samych danych
+  wystarczy ponownie zapytać o ofertę.
+- Skopiuj pytanie kontrolne, żeby czat mógł wykryć brakujące funkcje. Jeśli
+  masz już wszystkie narzędzia, odświeżenie pozwoli wczytać nowe opisy z numerem katalogu.
+
 ## 2026-12-18 - Lipcowe wyniki i porównanie klas
 
 - **Połącz ze swoim AI** na mapie i w porównywarce pokazuje, jak wyszukiwać

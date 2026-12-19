@@ -1,5 +1,7 @@
 """Instrukcje podłączenia własnego czatu do publicznej oferty szkół."""
 
+import asyncio
+
 import streamlit as st
 
 from scripts.asystent.porownanie import ADRES_APLIKACJI
@@ -41,7 +43,7 @@ def _pokaz_instrukcje(rok: int) -> None:
             st.markdown(
                 "3. Wybierz **No authentication**. Przeczytaj ostrzeżenie. Jeśli ufasz "
                 "serwerowi, potwierdź i wybierz **Create as a plugin**.\n"
-                "4. Sprawdź sześć funkcji tylko do odczytu i zainstaluj wtyczkę przyciskiem **+**. "
+                "4. Sprawdź listę funkcji tylko do odczytu i zainstaluj wtyczkę przyciskiem **+**. "
                 "W nowej rozmowie wpisz **@** i wybierz **Licea Warszawa**."
             )
             st.caption(
@@ -88,6 +90,32 @@ def _pokaz_instrukcje(rok: int) -> None:
             "Na początek wystarczą ulubione przedmioty lub dzielnica. "
             "Nie musisz jeszcze znać liczby punktów."
         )
+        with st.expander("Kiedy odświeżyć połączenie?"):
+            from scripts.asystent.serwer import serwer
+
+            liczba = len(asyncio.run(serwer.list_tools()))
+            st.write(
+                "Po aktualizacji danych wystarczy poprosić czat, żeby ponownie sprawdził ofertę. "
+                "Jeśli brakuje nowej funkcji, np. dopasowania klas do punktów, sprawdź połączenie."
+            )
+            st.markdown(
+                "- **ChatGPT** · Otwórz [Plugins](https://chatgpt.com/plugins) → "
+                "Licea Warszawa → **Refresh** i zacznij nową rozmowę.\n"
+                "- **Claude** · W [Connectors](https://claude.ai/customize/connectors) "
+                "sprawdź, czy Licea Warszawa jest włączone. Jeśli nadal brakuje funkcji, "
+                "połącz się ponownie."
+            )
+            st.code(
+                f"Użyj wyszukaj_klasy dla roku {rok} z limitem 1. Porównaj katalog_mcp "
+                "z narzędziami Licea Warszawa dostępnymi w tym czacie i wersją w ich opisach. "
+                "Jeśli czegoś brakuje, powiedz mi, jak odświeżyć połączenie. "
+                "Jeśli nie widzisz listy lub wersji, napisz, czego nie możesz sprawdzić.",
+                language=None,
+                wrap_lines=True,
+            )
+            st.caption(
+                f"Wersja serwera MCP {serwer.version} · Liczba narzędzi: {liczba}"
+            )
         with st.expander("Jak zawęzić wybór w tej samej rozmowie?"):
             st.write("Dopisz swoje wymagania. Możesz zmienić te przykłady.")
             st.code(

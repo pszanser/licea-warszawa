@@ -30,7 +30,10 @@ def test_klient_mcp_odkrywa_tylko_odczyt_i_przechodzi_od_wos_do_porownania(monke
         async with Client(serwer) as klient:
             narzedzia = (await klient.list_tools()).tools
             assert "Zacznij od" not in klient.instructions
-            assert all(n.name in klient.instructions for n in narzedzia)
+            assert len(klient.instructions) <= 500
+            assert "dane osobowe" in klient.instructions
+            assert "nie gwarantuje przyjęcia" in klient.instructions
+            assert all(n.description for n in narzedzia)
             assert "2025" in klient.instructions and "2026" in klient.instructions
             assert {n.name for n in narzedzia} == {
                 "wyszukaj_klasy",

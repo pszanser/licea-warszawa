@@ -140,8 +140,30 @@ liczymy minima klas na etapie kwalifikacji, przed potwierdzeniem woli przyjęcia
 Jeśli czat nie może nawiązać połączenia, otwórz
 [mapę](https://licea-warszawa.streamlit.app/), poczekaj na załadowanie danych
 i spróbuj ponownie. Sprawdź końcówkę adresu oraz włączenie połączenia w tej rozmowie.
-Jeśli masz już starsze połączenie z pięcioma funkcjami, odśwież jego listę
-narzędzi i otwórz nową rozmowę. Szósta funkcja to `dopasuj_klasy`.
+
+### Kiedy odświeżyć połączenie?
+
+Po aktualizacji danych poproś o ponowne sprawdzenie oferty. Jeśli brakuje
+nowej funkcji, otwórz **Połącz ze swoim AI → Kiedy odświeżyć połączenie?**
+i skopiuj pytanie dla wybranego roku. Możesz też zapytać wprost.
+
+> Użyj wyszukaj_klasy z limitem 1. Porównaj katalog_mcp z nazwami narzędzi
+> Licea Warszawa i wersją katalogu w ich opisach w tym czacie. Jeśli czegoś
+> brakuje, podpowiedz, jak odświeżyć połączenie. Powiedz, czego nie możesz sprawdzić.
+
+Jeśli czat widzi tylko pięć funkcji, może brakować dopasowania klas do punktów
+(`dopasuj_klasy`). Sprawdź najpierw, czy czat ma dostęp do wszystkich funkcji.
+
+- **ChatGPT** — w [Plugins](https://chatgpt.com/plugins) wybierz Licea Warszawa
+  → **Refresh**, a następnie powtórz próbę w nowej rozmowie.
+- **Claude** — w [Connectors](https://claude.ai/customize/connectors) sprawdź,
+  czy połączenie jest włączone. Jeśli funkcji nadal brakuje, połącz się ponownie.
+
+Nie każdy czat pokazuje agentowi pełną listę narzędzi i ich opisy. Brak
+tej informacji sam w sobie nie oznacza, że trzeba odświeżyć połączenie.
+
+[Zobacz pytanie na komputerze (2026)](obrazy/odswiez-ai-komputer.png) ·
+[Zobacz pytanie na telefonie (2025)](obrazy/odswiez-ai-telefon.png)
 
 ### Pytania dla rodzica
 
@@ -289,6 +311,29 @@ Narzędzia nie odczytują sesji rodzica, nie przeliczają dojazdu i nie przyjmuj
 plików, poleceń, ścieżek ani adresu domowego. Nie udostępniają surowych opisów HTML.
 Eksperymentalne [Agent API Streamlit](https://docs.streamlit.io/develop/concepts/ai-agents/agent-access)
 sterujące widżetami pozostaje wyłączone. Własne narzędzia działają niezależnie od tej opcji.
+
+### Jak wydawać kolejne wersje MCP
+
+Numer `WERSJA_MCP` trafia do `initialize.serverInfo.version` i pola
+`wersja_serwera` udanych odpowiedzi. Daty danych pozostają w `oferta`
+i `raport_miasta`. Zmiana samych danych nie wymaga zmiany wersji serwera.
+
+- PATCH (1.0.1) obejmuje poprawkę implementacji bez zmiany definicji.
+- MINOR (1.1.0) obejmuje zgodne rozszerzenia, nowe roczniki w schemacie
+  i aktualizacje instrukcji lub opisów wymagające odświeżenia.
+- MAJOR (2.0.0) oznacza zmianę niezgodną. Przed nią zaplanuj migrację klientów.
+
+Katalog używa dwóch pierwszych części wersji. Agent porównuje znacznik
+`[Katalog 1.0]` z opisów widocznych w czacie z polem `katalog_mcp.wersja`
+i listą `katalog_mcp.narzedzia` z nowego wywołania. Serwer nie widzi pamięci
+klienta i nie wymusza jej aktualizacji. Zgodność listy i znacznika nie dowodzi,
+że klient udostępnia każdy parametr.
+
+Test w `tests/test_wersja_mcp.py` porównuje skróty instrukcji i definicji
+z `tools/list` (w tym schematów i adnotacji), po jednym na narzędzie.
+Po przejrzeniu zmian i dobraniu wersji uruchom `python -m tests.test_wersja_mcp`
+z katalogu repozytorium i dołącz zaktualizowany `tests/metadane_mcp.json`.
+W historii zmian podaj, czy warto odświeżyć połączenie.
 
 ## Uruchomienie lokalne i weryfikacja
 
