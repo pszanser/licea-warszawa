@@ -491,8 +491,14 @@ def test_polaczenie_ai_dziala_bez_wyboru_i_po_odswiezeniu_mapy(monkeypatch):
     app.run()
     assert not app.exception and not app.error
     assert len(app.get("dialog")) == 1
+    from scripts.asystent.katalog import WERSJA_MCP
+
+    assert any(e.label == "Kiedy odświeżyć połączenie?" for e in app.expander)
+    assert any(f"MCP {WERSJA_MCP} · Liczba narzędzi: 6" in c.value for c in app.caption)
+    assert any("Refresh" in m.value and "Connectors" in m.value for m in app.markdown)
     assert {"ChatGPT", "Claude", "Agent lokalny"} <= {t.label for t in app.tabs}
     teksty = [blok.value for blok in app.code]
+    assert "2026" in next(t for t in teksty if "katalog_mcp" in t)
     assert teksty.count("https://licea-warszawa.streamlit.app/~/+/mcp") == 2
     polecenie = next(t for t in teksty if "raw.githubusercontent.com" in t)
     assert polecenie.count("https://") == 1
@@ -520,6 +526,7 @@ def test_polaczenie_ai_w_porownaniu_zachowuje_rocznik_i_klasy(monkeypatch):
     assert app.multiselect(key="wybor_klas_2025").value == [ident]
     assert [blok.value for blok in app.code[:2]] == przed
     start = next(t.value for t in app.code if "od czego zacząć" in t.value)
+    assert "2025" in next(t.value for t in app.code if "katalog_mcp" in t.value)
     assert "2025" in start and "2026" not in start and ident not in start
     proba = next(blok.value for blok in app.code if "WOS-em" in blok.value)
     assert "2025" in proba and "2026" not in proba and ident not in proba

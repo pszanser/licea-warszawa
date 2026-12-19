@@ -4,6 +4,7 @@ import json
 
 import pandas as pd
 
+from scripts.asystent.katalog import WERSJA_MCP
 from scripts.data_processing.wyniki_2026 import DATA_WYNIKOW, ZRODLO_WYNIKOW
 from scripts.pipeline import source_config
 from scripts.visualization.porownanie import link_porownania
@@ -21,6 +22,7 @@ def zrodla(rok: int) -> dict[str, object]:
     lata = source_config()["years"]
     konfiguracja = lata[rok]
     return {
+        "wersja_serwera": WERSJA_MCP,
         "rok_oferty": rok,
         "oferta": "PZO z 30.04.2026" if rok == 2026 else "Vulcan 2025",
         "obszar_oferty": (
